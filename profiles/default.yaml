@@ -19,14 +19,14 @@
     "construction": {
       "orchestrator_profile": "qwen38",
       "orchestrator_skills": ["hermoso-construction", "kanban-orchestrator"],
-      "worker_profile": "cloud-builder",
+      "worker_profile": "mac-coder",
       "worker_skills": ["hermoso-construction", "test-driven-development", "systematic-debugging"]
     },
     "integration": {
-      "profile": "cloud-builder",
+      "profile": "mac-coder",
       "skills": ["hermoso-construction", "test-driven-development", "systematic-debugging"],
       "goal_mode": "integration",
-      "tier": "tier-1-cloud-builder"
+      "tier": "tier-1-mac"
     },
     "verification": {
       "profile": "gemma4",

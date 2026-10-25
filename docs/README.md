@@ -11,6 +11,8 @@ primary user experience is the Hermes TUI.
   contracts, traceability, hidden assets, reports, remediation, and publication.
 - [Implementation status](status.md) — what is available now and what remains
   after verification; release promotion remains future.
+- [Model fleet strategy](model-fleet-strategy.md) — local reasoning, bounded
+  parallel cloud construction, routing assignments, cost controls, and rollout.
 - [Repository knowledge spine proposal](proposals/repository-knowledge-spine.md)
   — clean-room design for an evidence-backed, agent-navigable repository model.
 - [Dependency provenance](dependencies.md) — pinned parser/indexer upstreams,
