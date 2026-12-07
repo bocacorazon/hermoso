@@ -131,6 +131,17 @@ Learned from repeated validation rejections — check these before ingesting:
   stale snapshot (built at a prior commit), `design put` fails with "repository
   model snapshot is stale." Run `hermoso model build` first, then update
   `base_model` in both the feature-design and verification-contract JSON.
+- **Audit every judgment command for worktree side-effects before
+  sealing.** The mutation guard fingerprints the candidate worktree
+  before/after the run and counts gitignored files too. A suite judgment
+  (`go test ./...`, `pytest`, …) can make the repo's OWN tests create
+  transient artifacts at the worktree root (run-output dirs, coverage,
+  caches) — then every attempt blocks even though all judgments pass. Check
+  how the repo's tests write output (`grep -rn "out-dir\|WriteFile\|Chdir"
+  tests/`); if a side-effect is unavoidable, wrap the judgment so it cleans
+  up only that specific transient dir afterward and propagates the exit code.
+  Probe scripts must build outputs to temp dirs and run CLIs with cwd set to
+  a temp dir — never the worktree.
 - **Environment defects are free to fix.** If you discover after sealing that
   a command targets the wrong interpreter or a missing env seam, use
   `hermoso verification amend` with a bumped contract revision — it re-seals

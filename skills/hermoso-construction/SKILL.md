@@ -181,7 +181,8 @@ Process cards in topological readiness order:
 6. refresh status before creating newly ready cards.
 
 Never create a card without binding it. If creation succeeds but binding fails,
-block and report the orphan task ID; do not create a duplicate.
+block and report the orphan task ID; do not create a duplicate — unless the
+failure is the dispatch race (a worker already started the work): pitfall 28.
 
 ## Worker Lifecycle
 
@@ -223,7 +224,15 @@ modes (local-model workers, seen repeatedly across features):
 Orchestrator duties:
 
 - Set up a watcher (poll `hermes kanban show <task>` until the task leaves
-  running) — dispatch gives no completion notification.
+  running) — dispatch gives no completion notification. In the polling loop,
+  never use `status` as a variable name — it is read-only in zsh and kills
+  the watcher at the first assignment; use `st` or `task_status`. A worker
+  that exits rc=0 without a terminal kanban command is recorded `crashed`
+  ("protocol violation") and the daemon auto-redispatches into the same
+  worktree with uncommitted changes intact — that is the designed recovery:
+  watch instead of reclaiming (reclaim only churns the claim, then the daemon
+  re-dispatches anyway); if runs keep looping, `block` the task — reclaim
+  alone will not stop a dispatch loop.
 - On completion, check ALL of: which directories changed (`git status` in the
   kanban worktree, the managed item worktree, and the main checkout), what was
   committed, and run the card's validation commands yourself.
@@ -430,13 +439,14 @@ dispatch.
     already-present — empty cherry-pick means the commit already landed).
     Then `work complete`. The kanban worktree's branch is ephemeral;
     the Hermoso worktree is the canonical lane record.
-27. **A `started` work item can NOT be bound to a kanban card** —
-    `task bind` rejects it with \"not bindable from started.\"
-    This happens when the orchestrator ran `work start` during a manual
-    implementation attempt earlier in the session. Recovery: implement
-    the item directly in the managed worktree (the state is already
-    correct), commit, and `work complete`. Next time, only `work start`
-    immediately before dispatch, not during planning.
+27. **Only `completed` work items are unbindable** — `task bind` accepts
+    `pending`, `blocked`, and `started` items (so a worker calling `work start`
+    before the orchestrator's `task bind` lands does not block binding), while
+    rejecting conflicting rebinds (`ErrBindingConflict`) and `completed` items.
+    Still bind immediately after card creation and never create a card with a
+    placeholder body — the dispatcher can claim the card before any later
+    `hermes kanban edit --body` fix lands. To stop a dispatch loop, `block`
+    the task; reclaim alone will not stop it.
 
 ## Verification Checklist
 
@@ -445,7 +455,7 @@ dispatch.
 - [ ] Work graph passed live validation.
 - [ ] Graph is minimal and acyclic.
 - [ ] Only compiler-returned ready cards were created.
-- [ ] Every created card was bound exactly once.
+- [ ] Every created card was bound to its work item exactly once.
 - [ ] Workers used prepared worktrees and required skills.
 - [ ] Each worker's output verified (placement, commits, tests) before work complete.
 - [ ] Integration exists only for real fan-in.

@@ -233,7 +233,7 @@ Check files, docs, recent commits. Understand the existing flow you are
 changing. Query the model spine for orientation:
 
 ```sh
-hermoso model query <project-id> <repository> orientation --json
+hermoso model query <project-id> <repository> orientation --budget 1024 --json
 ```
 
 ### Bounded Step 2: Ask Clarifying Questions
@@ -356,8 +356,7 @@ assessment.
 Query the model spine:
 
 ```sh
-hermoso model query <project-id> <repository> orientation --json
-hermoso model query <project-id> <repository> design --json
+hermoso model query <project-id> <repository> orientation --budget 1024 --json
 ```
 
 Confirm the complexity assessment with the user — present your reasoning and
@@ -490,8 +489,7 @@ assessment.
 Query the model spine:
 
 ```sh
-hermoso model query <project-id> <repository> orientation --json
-hermoso model query <project-id> <repository> design --json
+hermoso model query <project-id> <repository> orientation --budget 1024 --json
 ```
 
 Confirm the complexity assessment with the user — present your reasoning and
@@ -671,6 +669,10 @@ If the user returns mid-process (before contracts are persisted):
   machine supports `awaiting_approval` indefinitely.
 - **Never infer context.** Always pass explicit project-id, feature-id, run-id,
   repository to every `hermoso` command.
+- **Do not block on an unanswered clarify question.** When a question times
+  out, proceed with your recommended default, mark it prominently as vetoable
+  in the presented design, and let the approval gate catch it — approval
+  still requires an explicit yes.
 
 ## Artifact Directory Structure
 
@@ -729,3 +731,8 @@ For bounded features, `design.md` is the only artifact (a few paragraphs).
     constitution at `.specify/memory/constitution.md` (Spec Kit convention).
     Resolve the path per the Constitution Check Step 1 order before declaring
     one absent, and never author a second constitution to satisfy the path.
+12. Querying the model spine for a mode the CLI does not have — `orientation`
+    is the verified mode (`design` is rejected as an unknown query mode), and
+    an explicit `--budget` must be ≥ 1024. A spine that built successfully can
+    still return an empty node list; that is not a blocker — fall back to
+    direct repo reading and note the gap in the design doc.

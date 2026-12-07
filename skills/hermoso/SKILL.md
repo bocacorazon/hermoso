@@ -30,6 +30,8 @@ operation starts from an explicit repository and run, refreshed with
 - Routing an approved design into construction.
 - Presenting blockers, approval requests, construction progress, or
   verification reports.
+- Verifying the model fleet (profile bindings → Hermes profiles → model
+  endpoints) is live, before dispatch or after any fleet change.
 
 Do not use this skill as a generic project manager or as permission to install
 files into a target repository.
@@ -81,6 +83,14 @@ hermoso resume <project-id> <feature-id> <run-id> /absolute/target/repository --
 ```
 
 `--json` is the skill-facing interface. Check `ok`; never scrape text output.
+
+Subcommand `--help` does not work — identity is required for every invocation,
+so a bare `--help` errors with incompatible state. When syntax is unclear,
+re-read the list above or the usage strings in the hermeso repo's
+`internal/app/app.go`; positional order matters (`task bind` takes
+`<work-item-id> <task-id>` as trailing positionals — there is no `--card-id`
+flag). The full worked dispatch sequence is in
+`references/construction-dispatch-playbook.md`.
 
 ## Controller Flow
 
@@ -169,6 +179,10 @@ validate it, then persist it with `hermoso result put` using the full context.
 5. Inventing profile names instead of using the selected profile file and
    `hermes profile list`.
 6. Copying these skills into the target repository.
+7. Dispatching before proving the bound fleet is live — a profile can exist
+   with its gateway reporting "running" while the bound endpoint is down or
+   serving a different model ID. After any fleet change, run the layered
+   check in `references/fleet-verification.md` before the first dispatch.
 
 ## Verification Checklist
 

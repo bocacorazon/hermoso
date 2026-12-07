@@ -1,10 +1,10 @@
 {
   "schema_version": "hermoso-profile/v1",
   "name": "default",
-  "description": "Conservative single-profile bindings; override profile names and ordered skills for a local Hermes fleet.",
+  "description": "Fleet profile bindings: qwen4 for controller/orchestration, qwen38 for design/contract authoring, cloud-builder (Copilot gemini-4-argon) for construction/integration, and copilot-verifier (Copilot claude-sonnet-5.5) for verification.",
   "phases": {
     "controller": {
-      "profile": "qwen38",
+      "profile": "qwen4",
       "skills": ["hermoso", "hermoso-constitution", "kanban-orchestrator"]
     },
     "design": {
@@ -17,7 +17,7 @@
       "skills": ["hermoso-verification-author"]
     },
     "construction": {
-      "orchestrator_profile": "qwen38",
+      "orchestrator_profile": "qwen4",
       "orchestrator_skills": ["hermoso-construction", "kanban-orchestrator"],
       "worker_profile": "cloud-builder",
       "worker_skills": ["hermoso-construction", "test-driven-development", "systematic-debugging"]
@@ -29,7 +29,7 @@
       "tier": "tier-1-cloud-builder"
     },
     "verification": {
-      "profile": "gemma4",
+      "profile": "copilot-verifier",
       "skills": ["hermoso-verification", "systematic-debugging"]
     }
   },

@@ -204,6 +204,16 @@ The skill provides the qualitative assessment (pass/fail, reasoning, criteria).
   After amending, run `verification run` for a fresh attempt. The new contract
   gets a fresh 2-attempt budget.
 
+  Amendment mechanics: the CLI resolves `contract.artifacts[].path` relative
+  to the contract FILE's directory — write the amended contract into the same
+  staging directory as the sealed assets so `probes/…`/`fixtures/…` paths
+  resolve. The contract `revision` must exceed the current one. Judgment
+  objects are schema-closed (`additionalProperties: false`) — no notes or
+  rationale field can be attached to a judgment; record the amendment
+  rationale outside the contract (orchestration STATE, kanban comment).
+  The amendment recomputes the design-package hash and updates the existing
+  approval to it automatically.
+
   Amendment is allowed from `verification/blocked` or
   `construction/awaiting_verification`. It does NOT consume a verification
   attempt — the old attempts tested a different (buggy) contract and are
@@ -214,6 +224,19 @@ The skill provides the qualitative assessment (pass/fail, reasoning, criteria).
   and retry `verification run`; the incident report remains archived without
   consuming a semantic attempt. Contract defects or requirement changes return
   to redesign; do not mutate the approved contract during remediation.
+- **Blocked with "verification mutated the candidate worktree" while every
+  judgment passed:** the fingerprint walk counts gitignored files, which
+  plain `git status` hides. Diagnose with `git status --ignored --short`
+  inside the attempt worktree to surface the transient artifact (test
+  run-output dirs, coverage files, caches) the candidate's own test suite
+  wrote at the worktree root. If the write path is hardcoded in the repo's
+  tests (no env/flag escape hatch), the sealed suite judgment can never pass
+  against that repo — a contract defect, not a construction defect: amend
+  with a judgment wrapper (single-line interpreter argv) that runs the suite,
+  removes only that one transient dir afterward, and propagates the exit code
+  unchanged, so any other mutation still trips the guard. Do NOT remediate
+  the code (construction is green) and do NOT rerun as-is (the artifact
+  reappears and blocks again).
 
 The production verdict remains bound to the pre-publication candidate commit.
 The later publication commit may contain only the approved Gherkin artifacts.
