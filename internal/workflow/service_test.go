@@ -1442,3 +1442,58 @@ func TestBeginDesignRejectsNonPending(t *testing.T) {
 		t.Fatal("expected error when begin called from awaiting_approval")
 	}
 }
+
+func TestBindTaskAllowsStartedItemAndRejectsCompletedOrConflictingRebind(t *testing.T) {
+	t.Parallel()
+	_, service, execution, profile := setup(t, "bind-started-race")
+	run, _, err := service.PutDesign(context.Background(), execution, encode(t, testDesign(t, execution, 1, "Bind started race")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run = putVerificationPackage(t, service, execution, run)
+	if _, _, err := service.ApproveDesign(
+		context.Background(), execution, run.Design.Revision, run.Design.PackageHash, "dev", "",
+	); err != nil {
+		t.Fatal(err)
+	}
+	items := []domain.WorkItem{testItem("root", nil), testItem("leaf", nil)}
+	if _, _, err := service.PutGraph(context.Background(), execution, encode(t, testGraph(execution, items))); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := service.Prepare(context.Background(), execution, profile); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate worker claiming and starting "root" before orchestrator calls BindTask.
+	if _, changed, err := service.StartWork(context.Background(), execution, "root"); err != nil || !changed {
+		t.Fatalf("start work: changed=%v err=%v", changed, err)
+	}
+
+	binding, created, err := service.BindTask(context.Background(), execution, "root", "task-root")
+	if err != nil || !created || binding.TaskID != "task-root" {
+		t.Fatalf("late bind on started item: binding=%#v created=%v err=%v", binding, created, err)
+	}
+
+	// Repeating the same binding while started remains idempotent.
+	if _, created, err := service.BindTask(context.Background(), execution, "root", "task-root"); err != nil || created {
+		t.Fatalf("idempotent bind on started item: created=%v err=%v", created, err)
+	}
+
+	// Binding a started item that is already bound to a different task is rejected.
+	if _, _, err := service.BindTask(context.Background(), execution, "root", "task-other"); !errors.Is(err, state.ErrBindingConflict) {
+		t.Fatalf("conflicting bind on started item: err=%v, want %v", err, state.ErrBindingConflict)
+	}
+
+	// Completed items remain unbindable.
+	if _, _, err := service.StartWork(context.Background(), execution, "leaf"); err != nil {
+		t.Fatal(err)
+	}
+	leaf := itemState(t, service, execution, "leaf")
+	gitAt(t, leaf.Workspace.Path, "commit", "--allow-empty", "-m", "leaf")
+	if _, _, err := service.FinishWork(context.Background(), execution, "leaf", domain.WorkCompleted, testEvidence(execution, "completed-leaf"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := service.BindTask(context.Background(), execution, "leaf", "task-leaf"); err == nil || !strings.Contains(err.Error(), "not bindable from completed") {
+		t.Fatalf("bind on completed item: err=%v, want not bindable from completed", err)
+	}
+}

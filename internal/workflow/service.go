@@ -496,7 +496,7 @@ func (s Service) BindTask(ctx context.Context, execution domain.ContextRef, item
 	if err := ensureConstructionMutable(run); err != nil {
 		return domain.TaskBinding{}, false, err
 	}
-	if item.Status != domain.WorkPending && item.Status != domain.WorkBlocked {
+	if item.Status != domain.WorkPending && item.Status != domain.WorkBlocked && item.Status != domain.WorkStarted {
 		return domain.TaskBinding{}, false, fmt.Errorf("work item %q is not bindable from %s", itemID, item.Status)
 	}
 	construction := run.CurrentConstruction()
