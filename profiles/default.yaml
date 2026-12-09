@@ -1,19 +1,19 @@
 {
   "schema_version": "hermoso-profile/v1",
   "name": "default",
-  "description": "Fleet profile bindings: qwen4 for controller/orchestration, qwen38 for design/contract authoring, cloud-builder (Copilot gemini-4-argon) for construction/integration, and copilot-verifier (Copilot claude-sonnet-5.5) for verification.",
+  "description": "Fleet profile bindings: qwen4 (NUC resident) for controller/design/contract authoring/orchestration, cloud-builder (Copilot gemini-4-argon) for construction/integration, and copilot-verifier (Copilot claude-sonnet-5.5) for verification.",
   "phases": {
     "controller": {
       "profile": "qwen4",
       "skills": ["hermoso", "hermoso-constitution", "kanban-orchestrator"]
     },
     "design": {
-      "profile": "qwen38",
+      "profile": "qwen4",
       "skills": ["hermoso-design", "hermoso-verification-author"],
       "optional_spike_skill": "spike"
     },
     "verification_contract": {
-      "profile": "qwen38",
+      "profile": "qwen4",
       "skills": ["hermoso-verification-author"]
     },
     "construction": {
