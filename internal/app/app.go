@@ -177,6 +177,8 @@ func (a application) run(ctx context.Context, args []string) int {
 		return a.runResume(ctx, args[1:])
 	case "release":
 		return a.runRelease(ctx, args[1:])
+	case "program":
+		return a.runProgram(ctx, args[1:])
 	default:
 		return a.out.usageError(fmt.Sprintf("unknown command %q", args[0]))
 	}
@@ -370,6 +372,18 @@ func (a application) runInit(ctx context.Context, args []string) int {
 
 func (a application) runStart(ctx context.Context, args []string) int {
 	profilePath, args := takeProfileFlag(args)
+	kindStr, hasKind, args, kindErr := takeKindFlag(args)
+	if kindErr != nil {
+		return a.out.failure(ExitFailure, ErrorValidation, kindErr.Error())
+	}
+	var kind domain.FeatureKind
+	if hasKind {
+		parsed, err := domain.ParseFeatureKind(kindStr)
+		if err != nil {
+			return a.out.failure(ExitFailure, ErrorValidation, err.Error())
+		}
+		kind = parsed
+	}
 	if len(args) != 2 {
 		return a.out.usageError("start requires a feature ID and repository path")
 	}
@@ -378,12 +392,7 @@ func (a application) runStart(ctx context.Context, args []string) int {
 	if err != nil {
 		return a.stateFailure(err)
 	}
-	var run domain.Run
-	if profilePath != "" {
-		run, err = store.StartRunWithProfile(ctx, args[0], profilePath, a.deps.Now())
-	} else {
-		run, err = store.StartRun(ctx, args[0], a.deps.Now())
-	}
+	run, err := store.StartRunWithOptions(ctx, args[0], profilePath, kind, a.deps.Now())
 	if err != nil {
 		return a.stateFailure(err)
 	}
@@ -684,6 +693,11 @@ func (a application) runVerificationContract(ctx context.Context, args []string)
 	if err != nil {
 		return a.stateFailure(err)
 	}
+	if action != "put" {
+		if err := ensureNotProgramRun(ctx, store, execution, "verification "+action); err != nil {
+			return a.out.failure(ExitFailure, ErrorState, err.Error())
+		}
+	}
 	service, err := a.service(ctx, store)
 	if err != nil {
 		return a.out.failure(ExitFailure, ErrorInternal, err.Error())
@@ -950,6 +964,9 @@ func (a application) runGraph(ctx context.Context, args []string) int {
 	if err != nil {
 		return a.stateFailure(err)
 	}
+	if err := ensureNotProgramRun(ctx, store, execution, "graph put"); err != nil {
+		return a.out.failure(ExitFailure, ErrorState, err.Error())
+	}
 	if len(rest) != 1 {
 		return a.out.usageError("graph put requires exactly one contract path after full context")
 	}
@@ -981,6 +998,9 @@ func (a application) runConstruction(ctx context.Context, args []string) int {
 	store, execution, rest, err := a.resolve(ctx, args[1:])
 	if err != nil {
 		return a.stateFailure(err)
+	}
+	if err := ensureNotProgramRun(ctx, store, execution, "construction "+action); err != nil {
+		return a.out.failure(ExitFailure, ErrorState, err.Error())
 	}
 	service, err := a.service(ctx, store)
 	if err != nil {
@@ -1028,6 +1048,9 @@ func (a application) runTask(ctx context.Context, args []string) int {
 	if err != nil {
 		return a.stateFailure(err)
 	}
+	if err := ensureNotProgramRun(ctx, store, execution, "task bind"); err != nil {
+		return a.out.failure(ExitFailure, ErrorState, err.Error())
+	}
 	if len(rest) != 2 {
 		return a.out.usageError("task bind requires work item ID and task ID")
 	}
@@ -1050,6 +1073,9 @@ func (a application) runWork(ctx context.Context, args []string) int {
 	store, execution, rest, err := a.resolve(ctx, args[1:])
 	if err != nil {
 		return a.stateFailure(err)
+	}
+	if err := ensureNotProgramRun(ctx, store, execution, "work "+action); err != nil {
+		return a.out.failure(ExitFailure, ErrorState, err.Error())
 	}
 	service, err := a.service(ctx, store)
 	if err != nil {
@@ -1094,6 +1120,9 @@ func (a application) runResult(ctx context.Context, args []string) int {
 	store, execution, rest, err := a.resolve(ctx, args[1:])
 	if err != nil {
 		return a.stateFailure(err)
+	}
+	if err := ensureNotProgramRun(ctx, store, execution, "result put"); err != nil {
+		return a.out.failure(ExitFailure, ErrorState, err.Error())
 	}
 	if len(rest) != 1 {
 		return a.out.usageError("result put requires exactly one phase-result path")
@@ -1140,6 +1169,9 @@ func (a application) runRelease(ctx context.Context, args []string) int {
 	store, execution, rest, err := a.resolve(ctx, args)
 	if err != nil {
 		return a.stateFailure(err)
+	}
+	if err := ensureNotProgramRun(ctx, store, execution, "release"); err != nil {
+		return a.out.failure(ExitFailure, ErrorState, err.Error())
 	}
 	service, err := a.service(ctx, store)
 	if err != nil {
@@ -1281,4 +1313,38 @@ func takeProfileFlag(args []string) (string, []string) {
 		filtered = append(filtered, args[i])
 	}
 	return profilePath, filtered
+}
+
+func takeKindFlag(args []string) (string, bool, []string, error) {
+	filtered := make([]string, 0, len(args))
+	var kind string
+	var hasKind bool
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--kind" {
+			if i+1 >= len(args) {
+				return "", true, nil, errors.New("--kind requires a value (atomic or program)")
+			}
+			kind = args[i+1]
+			hasKind = true
+			i++
+			continue
+		} else if strings.HasPrefix(args[i], "--kind=") {
+			kind = strings.TrimPrefix(args[i], "--kind=")
+			hasKind = true
+			continue
+		}
+		filtered = append(filtered, args[i])
+	}
+	return kind, hasKind, filtered, nil
+}
+
+func ensureNotProgramRun(ctx context.Context, store state.Store, execution domain.ContextRef, operation string) error {
+	run, err := store.Run(ctx, execution)
+	if err != nil {
+		return err
+	}
+	if run.IsProgram() {
+		return fmt.Errorf("%s is not supported for a program run (feature %q has kind=program)", operation, execution.FeatureID)
+	}
+	return nil
 }
