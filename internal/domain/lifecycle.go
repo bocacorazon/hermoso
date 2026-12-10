@@ -11,6 +11,7 @@ type Phase string
 
 const (
 	PhaseDesign       Phase = "design"
+	PhaseTracking     Phase = "tracking"
 	PhaseConstruction Phase = "construction"
 	PhaseVerification Phase = "verification"
 	PhaseRelease      Phase = "release"
@@ -483,7 +484,7 @@ func (r Run) Validate() error {
 }
 
 func (p Phase) valid() bool {
-	return p == PhaseDesign || p == PhaseConstruction || p == PhaseVerification || p == PhaseRelease
+	return p == PhaseDesign || p == PhaseTracking || p == PhaseConstruction || p == PhaseVerification || p == PhaseRelease
 }
 
 func statusAllowed(phase Phase, status RunStatus) bool {
@@ -493,6 +494,8 @@ func statusAllowed(phase Phase, status RunStatus) bool {
 	switch phase {
 	case PhaseDesign:
 		return status == StatusPending || status == StatusInProgress || status == StatusAwaitingApproval || status == StatusCompleted
+	case PhaseTracking:
+		return status == StatusInProgress || status == StatusCompleted
 	case PhaseConstruction:
 		return status == StatusPending || status == StatusInProgress || status == StatusCompleted || status == StatusAwaitingVerification || status == StatusAwaitingRemediation
 	case PhaseVerification:
@@ -520,7 +523,13 @@ var legalTransitions = map[lifecycleState]map[lifecycleState]struct{}{
 		{PhaseDesign, StatusInProgress}: {}, {PhaseDesign, StatusCancelled}: {},
 	},
 	{PhaseDesign, StatusAwaitingApproval}: {
-		{PhaseConstruction, StatusPending}: {}, {PhaseDesign, StatusInProgress}: {}, {PhaseDesign, StatusCancelled}: {},
+		{PhaseConstruction, StatusPending}: {}, {PhaseTracking, StatusInProgress}: {}, {PhaseDesign, StatusInProgress}: {}, {PhaseDesign, StatusCancelled}: {},
+	},
+	{PhaseTracking, StatusInProgress}: {
+		{PhaseTracking, StatusBlocked}: {}, {PhaseTracking, StatusCompleted}: {}, {PhaseTracking, StatusCancelled}: {},
+	},
+	{PhaseTracking, StatusBlocked}: {
+		{PhaseTracking, StatusInProgress}: {}, {PhaseTracking, StatusCancelled}: {},
 	},
 	{PhaseConstruction, StatusPending}: {
 		{PhaseDesign, StatusAwaitingApproval}: {}, {PhaseConstruction, StatusInProgress}: {}, {PhaseConstruction, StatusCancelled}: {},

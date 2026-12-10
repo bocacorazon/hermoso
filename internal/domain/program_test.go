@@ -168,3 +168,74 @@ func TestProgramPlanValidate(t *testing.T) {
 		}
 	})
 }
+
+func TestPhaseTrackingLifecycle(t *testing.T) {
+	t.Parallel()
+
+	if !PhaseTracking.valid() {
+		t.Fatalf("PhaseTracking.valid() = false, want true")
+	}
+
+	for _, allowed := range []RunStatus{
+		StatusInProgress,
+		StatusCompleted,
+		StatusBlocked,
+		StatusCancelled,
+	} {
+		if !statusAllowed(PhaseTracking, allowed) {
+			t.Errorf("statusAllowed(%q, %q) = false, want true", PhaseTracking, allowed)
+		}
+	}
+
+	for _, disallowed := range []RunStatus{
+		StatusPending,
+		StatusAwaitingApproval,
+		StatusAwaitingVerification,
+		StatusAwaitingRelease,
+		StatusReleased,
+	} {
+		if statusAllowed(PhaseTracking, disallowed) {
+			t.Errorf("statusAllowed(%q, %q) = true, want false", PhaseTracking, disallowed)
+		}
+	}
+
+	legal := [][2]lifecycleState{
+		{{PhaseDesign, StatusAwaitingApproval}, {PhaseTracking, StatusInProgress}},
+		{{PhaseTracking, StatusInProgress}, {PhaseTracking, StatusBlocked}},
+		{{PhaseTracking, StatusBlocked}, {PhaseTracking, StatusInProgress}},
+		{{PhaseTracking, StatusInProgress}, {PhaseTracking, StatusCompleted}},
+		{{PhaseTracking, StatusInProgress}, {PhaseTracking, StatusCancelled}},
+		{{PhaseTracking, StatusBlocked}, {PhaseTracking, StatusCancelled}},
+	}
+	for _, pair := range legal {
+		if err := ValidateTransition(pair[0].phase, pair[0].status, pair[1].phase, pair[1].status); err != nil {
+			t.Errorf("ValidateTransition(%s/%s -> %s/%s) = %v, want nil", pair[0].phase, pair[0].status, pair[1].phase, pair[1].status, err)
+		}
+	}
+
+	illegal := [][2]lifecycleState{
+		{{PhaseTracking, StatusInProgress}, {PhaseConstruction, StatusPending}},
+		{{PhaseTracking, StatusCompleted}, {PhaseTracking, StatusInProgress}},
+		{{PhaseConstruction, StatusPending}, {PhaseTracking, StatusInProgress}},
+	}
+	for _, pair := range illegal {
+		if err := ValidateTransition(pair[0].phase, pair[0].status, pair[1].phase, pair[1].status); err == nil {
+			t.Errorf("ValidateTransition(%s/%s -> %s/%s) = nil, want error", pair[0].phase, pair[0].status, pair[1].phase, pair[1].status)
+		}
+	}
+
+	run := Run{
+		SchemaVersion: SchemaVersion,
+		Context:       testContext(),
+		Kind:          FeatureKindProgram,
+		Phase:         PhaseTracking,
+		Status:        StatusInProgress,
+		Revision:      1,
+		CreatedAt:     testTime,
+		UpdatedAt:     testTime,
+	}
+	if err := run.Validate(); err != nil {
+		t.Errorf("valid tracking run failed Validate(): %v", err)
+	}
+}
+

@@ -177,6 +177,11 @@ func (a application) run(ctx context.Context, args []string) int {
 		return a.runResume(ctx, args[1:])
 	case "release":
 		return a.runRelease(ctx, args[1:])
+	case "program":
+		if len(args) > 1 && args[1] == "complete" {
+			return a.runProgramComplete(ctx, args[2:])
+		}
+		return a.out.usageError("program requires complete")
 	default:
 		return a.out.usageError(fmt.Sprintf("unknown command %q", args[0]))
 	}

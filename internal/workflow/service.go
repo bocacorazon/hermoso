@@ -232,8 +232,13 @@ func (s Service) ApproveDesign(ctx context.Context, execution domain.ContextRef,
 			return err
 		}
 		run.Design.Approval = &approval
-		run.Phase = domain.PhaseConstruction
-		run.Status = domain.StatusPending
+		if run.Kind == domain.FeatureKindProgram {
+			run.Phase = domain.PhaseTracking
+			run.Status = domain.StatusInProgress
+		} else {
+			run.Phase = domain.PhaseConstruction
+			run.Status = domain.StatusPending
+		}
 		run.Revision++
 		run.UpdatedAt = approval.ApprovedAt
 		changed = true
