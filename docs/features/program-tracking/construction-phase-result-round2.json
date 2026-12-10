@@ -1,0 +1,65 @@
+{
+  "schema_version": "2",
+  "context": {
+    "schema_version": "hermoso-context/v1",
+    "project_id": "project-6931050b88ce84ea7389cf01",
+    "feature_id": "program-tracking",
+    "run_id": "run-cca8f84a23f7f2f56307f749",
+    "repository": {
+      "repository": "/Users/marcos/Projects/hermoso",
+      "remote_url": "https://github.com/bocacorazon/hermoso.git",
+      "default_branch": "main"
+    }
+  },
+  "producer": {
+    "skill": "hermoso-verification",
+    "runtime": "agent"
+  },
+  "phase": "construction",
+  "status": "completed",
+  "summary": "Remediation round 2 is a no-op confirmation round with ZERO code changes. Verification attempt 1 failed 5 of 6 mechanical judgments; the orchestrator reproduced and root-caused the failures to a sealed-probe test defect: all six probes hardcode \"project_id\": \"\" in their valid_plan() helper while the approved design (design.md L312) requires the plan's project_id to match the run context. The candidate correctly enforces the design rule, so plan-based probes failed validation before reaching behavior assertions; with the fixture's project_id set to the run's real id, 'program show' exits 0 with the pinned envelope, drift array, and correct schema. This round confirmed build health: go build ./... exit 0 and go test ./... -count=1 exit 0 (all 12 packages ok) in the item worktree at 0a89104; no source changes, no commits. construction integrate recorded changed=true with no new nodes. The verification contract will be amended (revision 2, corrected probes) next; no candidate code changes are required.",
+  "completed_at": "2026-12-10T07:46:48-06:00",
+  "decisions": [
+    "Remediation round executed as a no-op confirmation: the failure was a sealed-probe fixture defect (empty project_id), not a candidate defect, so the work item confirms build/test green without editing code.",
+    "Orchestrator executed the round directly (zero-change confirmation, trivial-exemption class); real go build/go test output recorded as evidence; the item worktree remained untouched at 0a89104.",
+    "The contract amendment (revision 2) correcting the probes' project_id handling follows this round; the feature design itself is unchanged."
+  ],
+  "evidence": [
+    {
+      "context": {
+        "schema_version": "hermoso-context/v1",
+        "project_id": "project-6931050b88ce84ea7389cf01",
+        "feature_id": "program-tracking",
+        "run_id": "run-cca8f84a23f7f2f56307f749",
+        "repository": {
+          "repository": "/Users/marcos/Projects/hermoso",
+          "remote_url": "https://github.com/bocacorazon/hermoso.git",
+          "default_branch": "main"
+        }
+      },
+      "id": "ev-rem-round2-green",
+      "kind": "test_run",
+      "summary": "rem-confirm-build-green: go build ./... exit 0; go test ./... -count=1 exit 0 - all 12 test packages ok (app 8.5s, contracts 1.6s, dispatch 1.4s, domain 1.8s, model 4.8s, program 1.2s, repository 10.6s, state 5.9s, testutil 2.9s, verification 2.1s, workflow 43.1s, skills 1.3s); no source changes, no commits; worktree remains at 0a89104",
+      "command": "go build ./... && go test ./... -count=1  (item worktree .hermoso/worktrees/run-cca8f84a23f7f2f56307f749/items/rem-confirm-build-green, executed by orchestrator)",
+      "recorded_at": "2026-12-10T07:46:48-06:00"
+    },
+    {
+      "context": {
+        "schema_version": "hermoso-context/v1",
+        "project_id": "project-6931050b88ce84ea7389cf01",
+        "feature_id": "program-tracking",
+        "run_id": "run-cca8f84a23f7f2f56307f749",
+        "repository": {
+          "repository": "/Users/marcos/Projects/hermoso",
+          "remote_url": "https://github.com/bocacorazon/hermoso.git",
+          "default_branch": "main"
+        }
+      },
+      "id": "ev-rem-round2-integrate",
+      "kind": "test_run",
+      "summary": "construction integrate changed=true, integration.nodes=null (no new commits); run advanced to in_progress rev 30",
+      "command": "hermoso construction integrate project-6931050b88ce84ea7389cf01 program-tracking run-cca8f84a23f7f2f56307f749 /Users/marcos/Projects/hermoso --json",
+      "recorded_at": "2026-12-10T07:46:48-06:00"
+    }
+  ]
+}

@@ -15,7 +15,7 @@
     "skill": "hermoso-verification-author",
     "runtime": "agent"
   },
-  "revision": 1,
+  "revision": 2,
   "feature_design": {
     "kind": "feature-design",
     "path": "docs/features/program-tracking/design/feature-design.json",
@@ -45,37 +45,37 @@
       "id": "probe-program-plan",
       "kind": "probe",
       "path": "probes/check_program_plan.py",
-      "content_hash": "sha256:0dc7354f00aa8ee56832b1e20759722b366494a4d310e1db3ae0910f6aa94b75"
+      "content_hash": "sha256:280e11cc1ad41d6e5ad9b8593baff0bf1724fa10b55a06a9082329c586ad0d26"
     },
     {
       "id": "probe-program-next",
       "kind": "probe",
       "path": "probes/check_program_next.py",
-      "content_hash": "sha256:d8d3a424f07e068619d0702a0bbe09a5a421b5becb9af068a495030e2bb40963"
+      "content_hash": "sha256:d3a21d04016be0d3d0b96dd7d89a2f7833db7662027ad41ac4768897f51449d6"
     },
     {
       "id": "probe-program-reconciliation",
       "kind": "probe",
       "path": "probes/check_program_reconciliation.py",
-      "content_hash": "sha256:69d03eebc84caf3e9cfcab8a488c09ced06b4ec6a4b8d2fa51f283814dcfe6b4"
+      "content_hash": "sha256:01f71155f7cf135ba5ffb8442b33cbcbd293cdaa801f8ac14eb756da7d30adea"
     },
     {
       "id": "probe-program-status",
       "kind": "probe",
       "path": "probes/check_program_status.py",
-      "content_hash": "sha256:f38f7c54e4d908ef4e0cc3de4672090dfec79f76f4572d2c45d0e214ad1a42a6"
+      "content_hash": "sha256:cb07f667abd688eee1d4bddd6c05ca3ab7c124f81e30be2839d65574af378fa8"
     },
     {
       "id": "probe-program-missing-plan",
       "kind": "probe",
       "path": "probes/check_program_missing_plan.py",
-      "content_hash": "sha256:2dea57f54666fcec3a0ac19f76afd2d4b6e5dd1284148025921fa7fe267e54b8"
+      "content_hash": "sha256:93870f52fc8c54d1bcfd06018de9797a4aa03c6155fe2f19b23d2a2b97464625"
     },
     {
       "id": "probe-program-lifecycle",
       "kind": "probe",
       "path": "probes/check_program_lifecycle.py",
-      "content_hash": "sha256:ff9423d1361d1e11325e2489262668964b9b2d88598d1c735471fb30dd7c246b"
+      "content_hash": "sha256:f193b76f6bd499a2cb100eb4a079817591e1c2a82796325a9208bea627df4799"
     }
   ],
   "judgments": [
