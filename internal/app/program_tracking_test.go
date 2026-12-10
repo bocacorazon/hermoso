@@ -310,3 +310,96 @@ func TestProgramCLIShowAndList(t *testing.T) {
 	_ = filepath.Join
 	_ = domain.FeatureKindProgram
 }
+
+func TestProgramWireCompatibilityEnvelope(t *testing.T) {
+	t.Parallel()
+
+	repo, projectID := initTestRepoWithProgram(t, "wire-prog", program.Plan{
+		Increments: []program.Increment{
+			{ID: "inc-01", FeatureID: "feat-01", Title: "One", Status: program.StatusReady},
+		},
+	})
+
+	var out, errBuf bytes.Buffer
+	deps := testDependencies(&out, &errBuf)
+
+	// Start a program run and transition it to tracking/in_progress + release feat-01 so all 6 commands succeed.
+	if code := Run(context.Background(), []string{"start", "wire-prog", repo.Root, "--kind", "program", "--json"}, deps); code != ExitOK {
+		t.Fatalf("start wire-prog: exit=%d", code)
+	}
+	var started response
+	if err := json.Unmarshal(out.Bytes(), &started); err != nil {
+		t.Fatal(err)
+	}
+	runMap := started.Data["run"].(map[string]any)
+	ctxMap := runMap["context"].(map[string]any)
+	runID := ctxMap["run_id"].(string)
+
+	store, _, err := state.Load(context.Background(), repo.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	progCtx := domain.ContextRef{
+		SchemaVersion: domain.ContextSchemaVersion,
+		ProjectID:     projectID,
+		FeatureID:     "wire-prog",
+		RunID:         runID,
+		Repository:    store.Repository().Target,
+	}
+	if _, err := store.UpdateRun(context.Background(), progCtx, func(r *domain.Run) error {
+		r.Phase = domain.PhaseDesign
+		r.Status = domain.StatusAwaitingApproval
+		r.Revision++
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.UpdateRun(context.Background(), progCtx, func(r *domain.Run) error {
+		r.Phase = domain.PhaseTracking
+		r.Status = domain.StatusInProgress
+		r.Revision++
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	incRun, err := store.StartRun(context.Background(), "feat-01", deps.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	markRunReleasedForTest(t, store, incRun.Context, strings.Repeat("a", 40))
+
+	cases := []struct {
+		wantCmd string
+		args    []string
+	}{
+		{"program list", []string{"program", "list", repo.Root, "--json"}},
+		{"program next", []string{"program", "next", "wire-prog", repo.Root, "--json"}},
+		{"program show", []string{"program", "show", "wire-prog", repo.Root, "--json"}},
+		{"program set-status", []string{"program", "set-status", "wire-prog", "inc-01", "in_progress", repo.Root, "--json"}},
+		{"program sync", []string{"program", "sync", "wire-prog", repo.Root, "--json"}},
+		{"program complete", []string{"program", "complete", "wire-prog", repo.Root, "--json"}},
+	}
+
+	for _, tc := range cases {
+		out.Reset()
+		errBuf.Reset()
+		code := Run(context.Background(), tc.args, deps)
+		if code != ExitOK {
+			t.Fatalf("%s: exit=%d, want 0 (stdout=%s stderr=%s)", tc.wantCmd, code, out.String(), errBuf.String())
+		}
+		var raw map[string]any
+		if err := json.Unmarshal(out.Bytes(), &raw); err != nil {
+			t.Fatalf("%s: invalid JSON %q: %v", tc.wantCmd, out.String(), err)
+		}
+		if raw["ok"] != true {
+			t.Errorf("%s: ok = %v, want true", tc.wantCmd, raw["ok"])
+		}
+		if raw["command"] != tc.wantCmd {
+			t.Errorf("%s: command = %v, want %q", tc.wantCmd, raw["command"], tc.wantCmd)
+		}
+		if _, hasData := raw["data"].(map[string]any); !hasData {
+			t.Errorf("%s: missing data object in envelope: %#v", tc.wantCmd, raw)
+		}
+	}
+}
