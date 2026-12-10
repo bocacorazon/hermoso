@@ -1,0 +1,301 @@
+{
+  "schema_version": "2",
+  "context": {
+    "schema_version": "hermoso-context/v1",
+    "project_id": "project-6931050b88ce84ea7389cf01",
+    "feature_id": "program-tracking",
+    "run_id": "run-cca8f84a23f7f2f56307f749",
+    "repository": {
+      "repository": "/Users/marcos/Projects/hermoso",
+      "remote_url": "https://github.com/bocacorazon/hermoso.git",
+      "default_branch": "main"
+    }
+  },
+  "producer": {
+    "skill": "hermoso-verification-author",
+    "runtime": "agent"
+  },
+  "revision": 1,
+  "feature_design": {
+    "kind": "feature-design",
+    "path": "docs/features/program-tracking/design/feature-design.json",
+    "revision": 1,
+    "hash": "sha256:85b65a781c42a6d77064926ad5a9654fd5bccec0c17e65f30b99af8d33121dac",
+    "context": {
+      "schema_version": "hermoso-context/v1",
+      "project_id": "project-6931050b88ce84ea7389cf01",
+      "feature_id": "program-tracking",
+      "run_id": "run-cca8f84a23f7f2f56307f749",
+      "repository": {
+        "repository": "/Users/marcos/Projects/hermoso",
+        "remote_url": "https://github.com/bocacorazon/hermoso.git",
+        "default_branch": "main"
+      }
+    }
+  },
+  "base_model": {
+    "schema_version": "hermoso-repository-model/v1",
+    "snapshot_id": "model-17d552284422f81a034ba564de9e4c01",
+    "content_hash": "sha256:17d552284422f81a034ba564de9e4c013f871b1af0547197a74b52644338da93",
+    "source_revision": "ab06d5dbf3db451b0d409b11cfafa02998282a22",
+    "vocabulary_version": "v1"
+  },
+  "artifacts": [
+    {
+      "id": "probe-program-plan",
+      "kind": "probe",
+      "path": "probes/check_program_plan.py",
+      "content_hash": "sha256:0dc7354f00aa8ee56832b1e20759722b366494a4d310e1db3ae0910f6aa94b75"
+    },
+    {
+      "id": "probe-program-next",
+      "kind": "probe",
+      "path": "probes/check_program_next.py",
+      "content_hash": "sha256:d8d3a424f07e068619d0702a0bbe09a5a421b5becb9af068a495030e2bb40963"
+    },
+    {
+      "id": "probe-program-reconciliation",
+      "kind": "probe",
+      "path": "probes/check_program_reconciliation.py",
+      "content_hash": "sha256:69d03eebc84caf3e9cfcab8a488c09ced06b4ec6a4b8d2fa51f283814dcfe6b4"
+    },
+    {
+      "id": "probe-program-status",
+      "kind": "probe",
+      "path": "probes/check_program_status.py",
+      "content_hash": "sha256:f38f7c54e4d908ef4e0cc3de4672090dfec79f76f4572d2c45d0e214ad1a42a6"
+    },
+    {
+      "id": "probe-program-missing-plan",
+      "kind": "probe",
+      "path": "probes/check_program_missing_plan.py",
+      "content_hash": "sha256:2dea57f54666fcec3a0ac19f76afd2d4b6e5dd1284148025921fa7fe267e54b8"
+    },
+    {
+      "id": "probe-program-lifecycle",
+      "kind": "probe",
+      "path": "probes/check_program_lifecycle.py",
+      "content_hash": "sha256:ff9423d1361d1e11325e2489262668964b9b2d88598d1c735471fb30dd7c246b"
+    }
+  ],
+  "judgments": [
+    {
+      "id": "j-program-plan",
+      "title": "Program plan artifact schema, plan validation, and dependency-cycle rejection",
+      "modality": "deterministic",
+      "requirement_ids": [
+        "req-plan-artifact",
+        "req-plan-validation",
+        "req-next-increment"
+      ],
+      "acceptance_criterion_ids": [
+        "ac-plan-artifact-schema",
+        "ac-plan-validation",
+        "ac-cycle-rejected"
+      ],
+      "surface_ids": [
+        "surface-plan-file",
+        "surface-program-domain"
+      ],
+      "artifact_ids": [
+        "probe-program-plan"
+      ],
+      "execution": {
+        "command": [
+          "python3",
+          "-c",
+          "import os,runpy;runpy.run_path(os.path.join(os.environ['HERMOSO_VERIFICATION_ASSETS'],'probes/check_program_plan.py'),run_name='__main__')"
+        ],
+        "timeout_seconds": 300
+      },
+      "oracle": {
+        "type": "exit_code",
+        "expected": "0"
+      },
+      "required_evidence": [
+        "command output",
+        "exit code"
+      ]
+    },
+    {
+      "id": "j-program-next",
+      "title": "Deterministic next-increment selection and the exhausted-plan null case",
+      "modality": "deterministic",
+      "requirement_ids": [
+        "req-next-increment"
+      ],
+      "acceptance_criterion_ids": [
+        "ac-next-ordering",
+        "ac-next-null"
+      ],
+      "surface_ids": [
+        "surface-program-cli",
+        "surface-program-domain"
+      ],
+      "artifact_ids": [
+        "probe-program-next"
+      ],
+      "execution": {
+        "command": [
+          "python3",
+          "-c",
+          "import os,runpy;runpy.run_path(os.path.join(os.environ['HERMOSO_VERIFICATION_ASSETS'],'probes/check_program_next.py'),run_name='__main__')"
+        ],
+        "timeout_seconds": 300
+      },
+      "oracle": {
+        "type": "exit_code",
+        "expected": "0"
+      },
+      "required_evidence": [
+        "command output",
+        "exit code"
+      ]
+    },
+    {
+      "id": "j-program-reconciliation",
+      "title": "Drift reconciliation flags every drift kind with the correct proposed_status",
+      "modality": "deterministic",
+      "requirement_ids": [
+        "req-reconciliation"
+      ],
+      "acceptance_criterion_ids": [
+        "ac-drift-flags"
+      ],
+      "surface_ids": [
+        "surface-program-cli",
+        "surface-program-domain"
+      ],
+      "artifact_ids": [
+        "probe-program-reconciliation"
+      ],
+      "execution": {
+        "command": [
+          "python3",
+          "-c",
+          "import os,runpy;runpy.run_path(os.path.join(os.environ['HERMOSO_VERIFICATION_ASSETS'],'probes/check_program_reconciliation.py'),run_name='__main__')"
+        ],
+        "timeout_seconds": 300
+      },
+      "oracle": {
+        "type": "exit_code",
+        "expected": "0"
+      },
+      "required_evidence": [
+        "command output",
+        "exit code"
+      ]
+    },
+    {
+      "id": "j-program-status",
+      "title": "set-status mutation and sync dry-run/apply behavior",
+      "modality": "deterministic",
+      "requirement_ids": [
+        "req-status-management"
+      ],
+      "acceptance_criterion_ids": [
+        "ac-set-status",
+        "ac-sync-dry-run"
+      ],
+      "surface_ids": [
+        "surface-program-cli"
+      ],
+      "artifact_ids": [
+        "probe-program-status"
+      ],
+      "execution": {
+        "command": [
+          "python3",
+          "-c",
+          "import os,runpy;runpy.run_path(os.path.join(os.environ['HERMOSO_VERIFICATION_ASSETS'],'probes/check_program_status.py'),run_name='__main__')"
+        ],
+        "timeout_seconds": 300
+      },
+      "oracle": {
+        "type": "exit_code",
+        "expected": "0"
+      },
+      "required_evidence": [
+        "command output",
+        "exit code"
+      ]
+    },
+    {
+      "id": "j-program-missing-plan",
+      "title": "Missing or unknown program plan exits cleanly with a 'no program' message",
+      "modality": "deterministic",
+      "requirement_ids": [
+        "req-program-kind"
+      ],
+      "acceptance_criterion_ids": [
+        "ac-missing-plan"
+      ],
+      "surface_ids": [
+        "surface-program-cli"
+      ],
+      "artifact_ids": [
+        "probe-program-missing-plan"
+      ],
+      "execution": {
+        "command": [
+          "python3",
+          "-c",
+          "import os,runpy;runpy.run_path(os.path.join(os.environ['HERMOSO_VERIFICATION_ASSETS'],'probes/check_program_missing_plan.py'),run_name='__main__')"
+        ],
+        "timeout_seconds": 300
+      },
+      "oracle": {
+        "type": "exit_code",
+        "expected": "0"
+      },
+      "required_evidence": [
+        "command output",
+        "exit code"
+      ]
+    },
+    {
+      "id": "j-program-lifecycle",
+      "title": "Program kind recording, run guards, completion gate, and wire compatibility",
+      "modality": "deterministic",
+      "requirement_ids": [
+        "req-program-kind",
+        "req-lifecycle-tracking",
+        "req-wire-compat"
+      ],
+      "acceptance_criterion_ids": [
+        "ac-program-kind-recorded",
+        "ac-program-run-guards",
+        "ac-lifecycle-gate",
+        "ac-wire-compat"
+      ],
+      "surface_ids": [
+        "surface-start-kind",
+        "surface-program-cli",
+        "surface-program-domain"
+      ],
+      "artifact_ids": [
+        "probe-program-lifecycle"
+      ],
+      "execution": {
+        "command": [
+          "python3",
+          "-c",
+          "import os,runpy;runpy.run_path(os.path.join(os.environ['HERMOSO_VERIFICATION_ASSETS'],'probes/check_program_lifecycle.py'),run_name='__main__')"
+        ],
+        "timeout_seconds": 300
+      },
+      "oracle": {
+        "type": "exit_code",
+        "expected": "0"
+      },
+      "required_evidence": [
+        "command output",
+        "exit code"
+      ]
+    }
+  ],
+  "coverage_exclusions": [],
+  "aggregation": {
+    "strategy": "all_required"
+  }
+}

@@ -1,0 +1,227 @@
+{
+  "schema_version": "2",
+  "context": {
+    "schema_version": "hermoso-context/v1",
+    "project_id": "project-6931050b88ce84ea7389cf01",
+    "feature_id": "program-tracking",
+    "run_id": "run-cca8f84a23f7f2f56307f749",
+    "repository": {
+      "repository": "/Users/marcos/Projects/hermoso",
+      "remote_url": "https://github.com/bocacorazon/hermoso.git",
+      "default_branch": "main"
+    }
+  },
+  "producer": {
+    "skill": "hermoso-construction",
+    "runtime": "agent"
+  },
+  "revision": 1,
+  "items": [
+    {
+      "id": "program-foundation",
+      "title": "Program foundation: --kind flag, run guards, plan schema + validation",
+      "prompt": "Implement the program foundation for the 'program-tracking' feature in this Go CLI (stdlib only \u2014 no new third-party dependencies; Constitution V). Work ONLY inside your assigned Hermoso worktree. NEVER write to the main repository checkout or any other directory. Commit your changes in the worktree; the orchestrator integrates them.\n\nRequirements:\n1. Add a `--kind` flag to `hermoso start <feature-id> <repository>` accepting `atomic` (default) or `program`. An invalid value exits non-zero with ok=false and records nothing. The run must record its kind.\n2. A program-kind run must REJECT construction, verification, and release operations: exit code 1, ok=false, a message containing \"program\", and phase/status unchanged. Atomic runs are unaffected.\n3. Define the program plan artifact `docs/features/<slug>/plan/plan.json` with schema_version \"hermoso-program-plan/v1\", project_id, feature_id (must match the run context), and increments[] + decisions[]. Add Go types for the plan, an increment (id, feature_id, title, status, depends_on, sources, run_id, release_commit, notes), a decision (id, question, decision, rationale, resolved_at), and the status enum.\n4. Implement plan validation that rejects, each with exit code 1 BEFORE any mutation: duplicate increment ids, duplicate feature_ids, unknown depends_on references, dependency cycles, invalid statuses, slug violations, and feature_id mismatch.\n\nSurfaces: surface-start-kind (CLI --kind flag), surface-plan-file (plan.json artifact), surface-program-domain (Go domain logic).\nConstraints: stdlib encoding/json + git plumbing only; deterministic behavior, no fuzzy matching (Constitution I); write tests first (Constitution IV / test-driven-development).",
+      "acceptance_criterion_ids": [
+        "ac-program-kind-recorded",
+        "ac-program-run-guards",
+        "ac-plan-artifact-schema",
+        "ac-plan-validation",
+        "ac-cycle-rejected"
+      ],
+      "requirement_ids": [
+        "req-program-kind",
+        "req-plan-artifact",
+        "req-plan-validation",
+        "req-next-increment",
+        "req-lifecycle-tracking"
+      ],
+      "surface_ids": [
+        "surface-start-kind",
+        "surface-plan-file",
+        "surface-program-domain"
+      ],
+      "worker": {
+        "profile": "cloud-builder",
+        "skills": [
+          {
+            "name": "hermoso-construction"
+          },
+          {
+            "name": "test-driven-development"
+          },
+          {
+            "name": "systematic-debugging"
+          }
+        ]
+      },
+      "expected_changed_surfaces": [
+        "internal/app: start --kind parsing + run-kind recording + program run guards",
+        "internal/program (new package): plan/increment/decision Go types + validation"
+      ],
+      "runtime_budget_seconds": 2400,
+      "validation_commands": [
+        "go build ./...",
+        "go test ./... -count=1"
+      ],
+      "acceptance_criteria": [
+        "hermoso start <feature> <repo> --kind program records kind program on the run; an invalid --kind value exits non-zero with ok=false and records nothing.",
+        "construction, verification, and release commands on a program run exit 1 with ok=false and a message containing \"program\"; the run's phase/status are unchanged.",
+        "A program plan validates against schema_version hermoso-program-plan/v1 with project_id and feature_id matching the run context, and exposes increments[] and decisions[] in the pinned shape.",
+        "Validation rejects duplicate increment ids, duplicate feature_ids, unknown depends_on targets, cycles, invalid statuses, slug violations, and feature_id mismatch \u2014 each exits 1 before any mutation.",
+        "A dependency cycle is rejected with exit 1 both by plan validation and by the next-increment scan (no silent ordering)."
+      ]
+    },
+    {
+      "id": "program-tracking",
+      "title": "Program tracking commands: next, set-status, sync, show, list",
+      "prompt": "Implement the program tracking command family for the 'program-tracking' feature (Go, stdlib only). This builds on the program foundation (plan schema, validation, recorded run kind). Wire ONLY your own subcommands as separate command handlers; do NOT modify the foundation's plan schema or validation. Work ONLY inside your assigned Hermoso worktree. NEVER write to the main repository checkout or any other directory. Commit your changes in the worktree; the orchestrator integrates them.\n\nCommands (all preserve the --json envelope {ok, command, data}):\n1. `program next <slug>`: return the topologically first startable ready increment, tie-broken by declaration order; cross-program ties broken by slug ascending. Output shape {increment_id, feature_id, title, program_slug, start_command}. Return {\"next\": null} when nothing is startable. Reject a dependency cycle with exit code 1 (no silent ordering).\n2. `program set-status <slug> <increment-id> <status>`: update the increment status; output {increment_id, from, to} plus \"plan updated, uncommitted\". Invalid status or unknown increment exits 1 with no mutation.\n3. `program sync <slug> [--apply]`: dry-run by default \u2014 output {changes:[...], applied:false} with NO mutation; with --apply write the plan and set applied:true. Invalid plan exits 1 before mutation.\n4. `program show <slug>`: report drift cases with kind + proposed_status: run-exists, done-no-evidence, stale-in-progress, deps-unmet, untracked-run (empty increment_id), cancelled-run.\n5. `program list`: output {programs:[...]} with {feature_id, increment_count, drift_count} per program; empty list when none exist.\n6. An unknown program slug or missing plan.json must exit 1, ok=false, message containing \"no program\" (no panic).\n\nSurfaces: surface-program-cli (the program subcommands), surface-program-domain (selection + reconciliation logic).\nConstraints: stdlib only; deterministic ordering (declaration-order then slug-ascending) with no fuzzy matching (Constitution I); write tests first.",
+      "acceptance_criterion_ids": [
+        "ac-next-ordering",
+        "ac-next-null",
+        "ac-cycle-rejected",
+        "ac-set-status",
+        "ac-sync-dry-run",
+        "ac-drift-flags",
+        "ac-missing-plan"
+      ],
+      "requirement_ids": [
+        "req-program-kind",
+        "req-plan-validation",
+        "req-next-increment",
+        "req-reconciliation",
+        "req-status-management"
+      ],
+      "surface_ids": [
+        "surface-program-cli",
+        "surface-program-domain"
+      ],
+      "worker": {
+        "profile": "cloud-builder",
+        "skills": [
+          {
+            "name": "hermoso-construction"
+          },
+          {
+            "name": "test-driven-development"
+          },
+          {
+            "name": "systematic-debugging"
+          }
+        ]
+      },
+      "parents": [
+        "program-foundation"
+      ],
+      "expected_changed_surfaces": [
+        "internal/app: program next/set-status/sync/show/list command handlers",
+        "internal/program: deterministic selection + drift reconciliation logic"
+      ],
+      "runtime_budget_seconds": 3000,
+      "validation_commands": [
+        "go build ./...",
+        "go test ./... -count=1"
+      ],
+      "acceptance_criteria": [
+        "program next returns the topologically-first startable ready increment with declaration-order tie-break, shaped {increment_id, feature_id, title, program_slug, start_command}; cross-program ties break by slug ascending.",
+        "program next returns {\"next\": null} when no increment is startable (all blocked, in progress, or done).",
+        "A dependency cycle is rejected with exit 1 both by plan validation and by the next-increment scan (no silent ordering).",
+        "program set-status returns {increment_id, from, to} plus the message \"plan updated, uncommitted\"; an invalid status or unknown increment exits 1 and mutates nothing.",
+        "program sync --json emits {changes:[...], applied:false} without mutating; --apply writes the plan and reports applied:true; an invalid plan exits 1 before mutation.",
+        "program show reports each drift case with the correct kind and proposed_status: run-exists, done-no-evidence, stale-in-progress, deps-unmet, untracked-run (increment_id empty), cancelled-run.",
+        "An unknown program slug or missing plan.json exits 1 with ok=false and a message containing \"no program\" (no panic, no crash)."
+      ]
+    },
+    {
+      "id": "program-lifecycle",
+      "title": "Program lifecycle: tracking transition + completion gate",
+      "prompt": "Implement the program aggregate lifecycle for the 'program-tracking' feature (Go, stdlib only). This builds on the program foundation (recorded run kind, plan schema). Wire ONLY the lifecycle transition and the completion gate; do NOT modify the tracking commands. Work ONLY inside your assigned Hermoso worktree. NEVER write to the main repository checkout or any other directory. Commit your changes in the worktree; the orchestrator integrates them.\n\nRequirements:\n1. Design approval of a program-kind run must reach the `tracking` phase with status `in_progress` (instead of construction). Gate strictly on the recorded program kind so atomic runs are provably unchanged.\n2. `program complete <slug>`: require the run to be tracking/in_progress AND every increment released (non-empty release_commit). Otherwise exit code 1 naming the unreleased increments by feature_id. On success: transition to tracking/completed and output {feature_id, phase:\"tracking\", status:\"completed\"}.\n\nSurfaces: surface-program-cli (program complete), surface-program-domain (lifecycle transitions), surface-start-kind (kind gating).\nConstraints: stdlib only; no fuzzy matching (Constitution I); write tests first.",
+      "acceptance_criterion_ids": [
+        "ac-lifecycle-gate"
+      ],
+      "requirement_ids": [
+        "req-lifecycle-tracking"
+      ],
+      "surface_ids": [
+        "surface-program-cli",
+        "surface-program-domain",
+        "surface-start-kind"
+      ],
+      "worker": {
+        "profile": "cloud-builder",
+        "skills": [
+          {
+            "name": "hermoso-construction"
+          },
+          {
+            "name": "test-driven-development"
+          },
+          {
+            "name": "systematic-debugging"
+          }
+        ]
+      },
+      "parents": [
+        "program-foundation"
+      ],
+      "expected_changed_surfaces": [
+        "internal/app: program complete command handler",
+        "internal/workflow or internal/domain: approval->tracking transition + completion gate"
+      ],
+      "runtime_budget_seconds": 1500,
+      "validation_commands": [
+        "go build ./...",
+        "go test ./... -count=1"
+      ],
+      "acceptance_criteria": [
+        "Design approval of a program run reaches tracking/in_progress; program complete requires tracking/in_progress and every increment released, otherwise exits 1 naming unreleased increments by feature_id; success yields tracking/completed."
+      ]
+    },
+    {
+      "id": "program-integration",
+      "title": "Integration: wire compatibility + atomic regression + fan-in",
+      "prompt": "Integrate the parallel leaves of the 'program-tracking' feature and verify wire compatibility (Go, stdlib only). Work ONLY inside your assigned Hermoso worktree. NEVER write to the main repository checkout or any other directory. Commit your changes in the worktree; the orchestrator integrates them.\n\n1. Merge the program-tracking and program-lifecycle branches into the managed feature worktree; resolve conflicts carefully and BLOCK rather than discarding edits on conflict.\n2. Verify the `--json` envelope {ok, command, data} is preserved on every program command (list, next, show, set-status, sync, complete).\n3. Verify `--kind` defaults to `atomic` and atomic-feature behavior is unchanged.\n4. Verify `program list` outputs {programs:[...]} and an empty list when none exist.\n5. Run the full Go suite (`go build ./...` and `go test ./... -count=1`) and smoke-test the CLI (start --kind program, then each program subcommand).\n\nRequirements: req-wire-compat. Surfaces: surface-program-cli, surface-start-kind, surface-plan-file, surface-program-domain. Use systematic-debugging if any merge, build, or test check fails.",
+      "acceptance_criterion_ids": [
+        "ac-wire-compat"
+      ],
+      "requirement_ids": [
+        "req-wire-compat"
+      ],
+      "surface_ids": [
+        "surface-program-cli",
+        "surface-start-kind",
+        "surface-plan-file",
+        "surface-program-domain"
+      ],
+      "worker": {
+        "profile": "cloud-builder",
+        "skills": [
+          {
+            "name": "hermoso-construction"
+          },
+          {
+            "name": "test-driven-development"
+          },
+          {
+            "name": "systematic-debugging"
+          }
+        ]
+      },
+      "parents": [
+        "program-tracking",
+        "program-lifecycle"
+      ],
+      "expected_changed_surfaces": [
+        "managed feature worktree: merged program-tracking + program-lifecycle branches",
+        "integration verification across all program surfaces"
+      ],
+      "runtime_budget_seconds": 1800,
+      "validation_commands": [
+        "go build ./...",
+        "go test ./... -count=1"
+      ],
+      "acceptance_criteria": [
+        "The --json envelope is preserved on every program command; --kind defaults to atomic and atomic-feature behavior is unchanged; program list emits {programs:[...]} with an empty list when none exist."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,250 @@
+{
+  "schema_version": "2",
+  "context": {
+    "schema_version": "hermoso-context/v1",
+    "project_id": "project-6931050b88ce84ea7389cf01",
+    "feature_id": "program-tracking",
+    "run_id": "run-cca8f84a23f7f2f56307f749",
+    "repository": {
+      "repository": "/Users/marcos/Projects/hermoso",
+      "remote_url": "https://github.com/bocacorazon/hermoso.git",
+      "default_branch": "main"
+    }
+  },
+  "producer": {
+    "skill": "hermoso-design",
+    "runtime": "agent"
+  },
+  "revision": 1,
+  "feature": {
+    "id": "program-tracking",
+    "title": "Program tracking — multi-increment composite features",
+    "objective": "Model a program as a composite feature kind with an aggregated run lifecycle: the design phase authors a committed plan.json of increments, approval enters a tracking phase, and progress is tracked via deterministic CLI commands (list/show/next/set-status/sync/complete) with structured drift reconciliation. A feature is either an atomic increment or a program of increments; nothing else is introduced.",
+    "target_repository": {
+      "repository": "/Users/marcos/Projects/hermoso",
+      "remote_url": "https://github.com/bocacorazon/hermoso.git",
+      "default_branch": "main"
+    }
+  },
+  "base_model": {
+    "schema_version": "hermoso-repository-model/v1",
+    "snapshot_id": "model-17d552284422f81a034ba564de9e4c01",
+    "content_hash": "sha256:17d552284422f81a034ba564de9e4c013f871b1af0547197a74b52644338da93",
+    "source_revision": "ab06d5dbf3db451b0d409b11cfafa02998282a22",
+    "vocabulary_version": "v1"
+  },
+  "requirements": [
+    {
+      "id": "req-program-kind",
+      "kind": "functional",
+      "title": "Program feature kind with run guards",
+      "statement": "A feature may be started with --kind program (default atomic); the run records its kind. Program runs reject construction, verification, and release commands with a clear error (message contains \"program\") and leave state unchanged.",
+      "priority": "must",
+      "rationale": "Constitution I (explicit boundaries): the program kind is a first-class composite distinct from atomic features, and the lifecycle guards keep program runs from entering increment-level phases."
+    },
+    {
+      "id": "req-plan-artifact",
+      "kind": "functional",
+      "title": "Committed plan artifact",
+      "statement": "A program's plan is a committed docs/features/<slug>/plan/plan.json artifact with schema_version hermoso-program-plan/v1 whose project_id and feature_id match the program run context, carrying increments[] (id, feature_id, title, status, depends_on, sources, run_id, release_commit, notes) and decisions[] (id, question, decision, rationale, resolved_at).",
+      "priority": "must",
+      "rationale": "Constitution VII (state as data): the plan is auditable committed data, not hidden .hermoso state, so a program's structure survives clones and review."
+    },
+    {
+      "id": "req-plan-validation",
+      "kind": "functional",
+      "title": "Validate plan before any mutation",
+      "statement": "Plan validation rejects: duplicate increment ids, duplicate increment feature_ids, depends_on referencing an unknown increment, dependency cycles, statuses outside ready|in_progress|blocked|done|deferred, increment feature_id slugs violating validateID, and a plan.feature_id that does not equal the program slug. Validation runs before any write; on failure the command exits non-zero and mutates nothing.",
+      "priority": "must",
+      "rationale": "Constitution II (typed contracts) and the design's mutation-boundary rule: an invalid plan must never partially mutate state."
+    },
+    {
+      "id": "req-next-increment",
+      "kind": "functional",
+      "title": "Deterministic next-increment selection",
+      "statement": "program next returns the deterministic startable increment: among ready increments with all depends_on satisfied (status ready/done/deferred), choose the one with the lowest topological rank; ties broken by declaration order. Cross-program ties break by program slug ascending. A cycle in the dependency graph is an error (exit 1). When nothing is startable the result is {\"next\": null}.",
+      "priority": "must",
+      "rationale": "Constitution I (no fuzzy matching): selection is fully deterministic with pinned tie-breaks, so repeated calls are stable and reproducible."
+    },
+    {
+      "id": "req-reconciliation",
+      "kind": "functional",
+      "title": "Structured drift reconciliation",
+      "statement": "Reconciliation compares plan increments against run state and reports drift as structured proposals — kinds run-exists, done-no-evidence, stale-in-progress, deps-unmet, untracked-run (increment_id empty, report-only), cancelled-run — each with a proposed_status (in_progress for an active run, done for a released run, ready for no run, empty for informational kinds). It never auto-corrects; corrections are proposed transitions the user disposes.",
+      "priority": "must",
+      "rationale": "Constitution I and the user's agent-proposes/user-disposes rule: drift is surfaced for disposition, never silently rewritten."
+    },
+    {
+      "id": "req-status-management",
+      "kind": "functional",
+      "title": "Deterministic status management",
+      "statement": "program set-status <slug> <inc-id> <status> updates one increment deterministically and reports {increment_id, from, to} with the message \"plan updated, uncommitted\"; an invalid status or unknown increment exits 1 with no mutation. program sync <slug> [--apply] emits {changes:[{increment_id, from, to}], applied:false} by default (dry run, no write) and with --apply writes the plan and reports applied:true; an invalid plan exits 1 before any mutation.",
+      "priority": "must",
+      "rationale": "Constitution VII: status changes are explicit, reversible data edits with an audit trail, and sync defaults to a non-mutating dry run."
+    },
+    {
+      "id": "req-lifecycle-tracking",
+      "kind": "functional",
+      "title": "Tracking phase and completion gate",
+      "statement": "Approving a program run's design transitions it to phase tracking, status in_progress. program complete <slug> succeeds only when the run is tracking/in_progress AND every increment has a released run (non-empty release_commit); otherwise it exits 1 naming each unreleased increment by feature_id. On success the run reaches tracking/completed and the result is {feature_id, phase:tracking, status:completed}.",
+      "priority": "must",
+      "rationale": "Constitution I: completion is an explicit deterministic gate, not inferred, so a program is never marked complete while increments are unreleased."
+    },
+    {
+      "id": "req-wire-compat",
+      "kind": "compatibility",
+      "title": "Preserve the CLI envelope and atomic behavior",
+      "statement": "Every program command preserves the existing --json envelope {\"ok\":...,\"command\":...,\"data\":...} / {\"ok\":false,\"error\":{...}} with exit 0 on success and non-zero on failure. --kind defaults to atomic and atomic-feature behavior is unchanged; list output is {\"programs\":[{feature_id, increment_count, drift_count}]} (empty list when none).",
+      "priority": "must",
+      "rationale": "Constitution V and backward compatibility: new commands extend the CLI without breaking the existing envelope or atomic-feature flows."
+    }
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "ac-program-kind-recorded",
+      "statement": "hermoso start <feature> <repo> --kind program records kind program on the run; an invalid --kind value exits non-zero with ok=false and records nothing.",
+      "requirement_ids": ["req-program-kind"]
+    },
+    {
+      "id": "ac-program-run-guards",
+      "statement": "construction, verification, and release commands on a program run exit 1 with ok=false and a message containing \"program\"; the run's phase/status are unchanged.",
+      "requirement_ids": ["req-program-kind", "req-lifecycle-tracking"]
+    },
+    {
+      "id": "ac-plan-artifact-schema",
+      "statement": "A program plan validates against schema_version hermoso-program-plan/v1 with project_id and feature_id matching the run context, and exposes increments[] and decisions[] in the pinned shape.",
+      "requirement_ids": ["req-plan-artifact"]
+    },
+    {
+      "id": "ac-plan-validation",
+      "statement": "Validation rejects duplicate increment ids, duplicate feature_ids, unknown depends_on targets, cycles, invalid statuses, slug violations, and feature_id mismatch — each exits 1 before any mutation.",
+      "requirement_ids": ["req-plan-validation"]
+    },
+    {
+      "id": "ac-next-ordering",
+      "statement": "program next returns the topologically-first startable ready increment with declaration-order tie-break, shaped {increment_id, feature_id, title, program_slug, start_command}; cross-program ties break by slug ascending.",
+      "requirement_ids": ["req-next-increment"]
+    },
+    {
+      "id": "ac-next-null",
+      "statement": "program next returns {\"next\": null} when no increment is startable (all blocked, in progress, or done).",
+      "requirement_ids": ["req-next-increment"]
+    },
+    {
+      "id": "ac-cycle-rejected",
+      "statement": "A dependency cycle is rejected with exit 1 both by plan validation and by the next-increment scan (no silent ordering).",
+      "requirement_ids": ["req-next-increment", "req-plan-validation"]
+    },
+    {
+      "id": "ac-drift-flags",
+      "statement": "program show reports each drift case with the correct kind and proposed_status: run-exists, done-no-evidence, stale-in-progress, deps-unmet, untracked-run (increment_id empty), cancelled-run.",
+      "requirement_ids": ["req-reconciliation"]
+    },
+    {
+      "id": "ac-set-status",
+      "statement": "program set-status returns {increment_id, from, to} plus the message \"plan updated, uncommitted\"; an invalid status or unknown increment exits 1 and mutates nothing.",
+      "requirement_ids": ["req-status-management"]
+    },
+    {
+      "id": "ac-sync-dry-run",
+      "statement": "program sync --json emits {changes:[...], applied:false} without mutating; --apply writes the plan and reports applied:true; an invalid plan exits 1 before mutation.",
+      "requirement_ids": ["req-status-management"]
+    },
+    {
+      "id": "ac-missing-plan",
+      "statement": "An unknown program slug or missing plan.json exits 1 with ok=false and a message containing \"no program\" (no panic, no crash).",
+      "requirement_ids": ["req-program-kind"]
+    },
+    {
+      "id": "ac-lifecycle-gate",
+      "statement": "Design approval of a program run reaches tracking/in_progress; program complete requires tracking/in_progress and every increment released, otherwise exits 1 naming unreleased increments by feature_id; success yields tracking/completed.",
+      "requirement_ids": ["req-lifecycle-tracking"]
+    },
+    {
+      "id": "ac-wire-compat",
+      "statement": "The --json envelope is preserved on every program command; --kind defaults to atomic and atomic-feature behavior is unchanged; program list emits {programs:[...]} with an empty list when none exist.",
+      "requirement_ids": ["req-wire-compat"]
+    }
+  ],
+  "interaction_surfaces": [
+    {
+      "id": "surface-program-cli",
+      "kind": "cli",
+      "title": "hermoso program command family",
+      "source": "planned",
+      "description": "The CLI surface for tracking a program (internal/app: program list|show|next|set-status|sync|complete): list programs, show a program with drift, select the next startable increment, set an increment's status, reconcile (dry-run/apply), and complete the program."
+    },
+    {
+      "id": "surface-start-kind",
+      "kind": "cli",
+      "title": "hermoso start --kind flag",
+      "source": "planned",
+      "description": "Extends start with --kind (default atomic) so a feature run can be recorded as a program (internal/app: start --kind atomic|program); invalid values are rejected."
+    },
+    {
+      "id": "surface-plan-file",
+      "kind": "file",
+      "title": "Committed program plan artifact",
+      "source": "planned",
+      "description": "The deterministic, committed plan artifact (schema hermoso-program-plan/v1) at docs/features/<slug>/plan/plan.json that is the source of truth for a program's increments and decisions."
+    },
+    {
+      "id": "surface-program-domain",
+      "kind": "library",
+      "title": "Program domain logic",
+      "source": "planned",
+      "description": "The Go domain logic backing the CLI (internal/domain + internal/app): plan parsing/validation, deterministic topological next-selection, drift reconciliation, and program lifecycle transitions."
+    }
+  ],
+  "constraints": [
+    "No new third-party dependencies: stdlib encoding/json + git plumbing only (Principle V).",
+    "Plans are committed artifacts under docs/features/, not .hermoso state; the .hermoso-only mutation rule is unaffected.",
+    "Plans are single-writer in v1; concurrent edits are resolved by git at commit time.",
+    "No fuzzy matching or heuristic tie-breaks in Go; ordering is fully deterministic (Principle I).",
+    "Program runs reject construction/verification/release; tracking is the only phase a program run occupies."
+  ],
+  "non_goals": [
+    "Nested programs (a program of programs) are out of scope for v1.",
+    "A feature belonging to multiple programs is out of scope for v1.",
+    "Automatic plan commits are out of scope for v1 (commands write and surface \"plan updated, uncommitted\"; systemic fix tracked as issue #17).",
+    "Automatic reconciliation is out of scope (drift reports propose transitions only, never auto-correct).",
+    "Skill-prioritization reasoning stays on the skill side, not in Go (Principle I keeps heuristics out of the engine)."
+  ],
+  "decisions": [
+    {
+      "decision": "The composite feature kind is named program.",
+      "rationale": "The user chose \"program\" over \"roadmap\"/\"capability\"; it expresses an aggregated multi-increment feature without importing roadmap tooling semantics."
+    },
+    {
+      "decision": "Lifecycle model (a)-lite: a program run carries an aggregated lifecycle that reaches a tracking phase.",
+      "rationale": "The user chose option (a); the program run tracks the aggregate rather than individual increments, keeping the run lifecycle simple and explicit."
+    },
+    {
+      "decision": "Completion is an explicit deterministic gate (program complete), not automatic.",
+      "rationale": "Avoids fuzzy inference; completion requires every increment to have a released run, decided deterministically."
+    },
+    {
+      "decision": "The plan is a committed docs/features/<slug>/plan/plan.json artifact with logged status transitions.",
+      "rationale": "Audit trail (Principle VII) plus separation from .hermoso state, so program structure is reviewable and clone-stable."
+    },
+    {
+      "decision": "Complexity is complex, so the verification contract is hand-authored with deterministic probes.",
+      "rationale": "CLI wire formats, lifecycle gating, and drift reconciliation warrant per-scenario deterministic oracles (Principle II); no model-judged surface is needed for v1."
+    }
+  ],
+  "interfaces_and_data_changes": [
+    "CLI: hermoso start gains --kind atomic|program (default atomic); atomic behavior unchanged.",
+    "CLI: new hermoso program command family — list, show, next, set-status, sync [--apply], complete — each preserving the --json envelope.",
+    "Data: new committed artifact docs/features/<slug>/plan/plan.json (schema hermoso-program-plan/v1) with increments[] and decisions[].",
+    "Domain: new program plan types (plan, increment, decision, status enum, drift kinds) and deterministic selection/reconciliation logic.",
+    "Lifecycle: program runs transition design -> tracking on approval; tracking/completed on program complete; construction/verification/release rejected for program runs."
+  ],
+  "architecture_boundaries": [
+    "Plan parsing/validation, topological selection, drift reconciliation, and lifecycle transitions live in the Go domain/engine layer (deterministic, typed).",
+    "The CLI layer (internal/app) wires program commands to the domain and serializes the pinned --json shapes; it holds no business logic.",
+    "Plans are read/written as committed files under docs/features/; .hermoso state is not used for plan storage.",
+    "Program lifecycle guards reject increment-level phases (construction/verification/release) for program runs at the command boundary."
+  ],
+  "unresolved_questions": [],
+  "complexity": "complex"
+}

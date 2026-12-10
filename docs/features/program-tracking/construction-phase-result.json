@@ -1,0 +1,119 @@
+{
+  "schema_version": "2",
+  "context": {
+    "schema_version": "hermoso-context/v1",
+    "project_id": "project-6931050b88ce84ea7389cf01",
+    "feature_id": "program-tracking",
+    "run_id": "run-cca8f84a23f7f2f56307f749",
+    "repository": {
+      "repository": "/Users/marcos/Projects/hermoso",
+      "remote_url": "https://github.com/bocacorazon/hermoso.git",
+      "default_branch": "main"
+    }
+  },
+  "producer": {
+    "skill": "hermoso-construction",
+    "runtime": "agent"
+  },
+  "phase": "construction",
+  "status": "completed",
+  "summary": "Program-tracking construction completed across 4 work items in 3 rounds. program-foundation (t_fe84ef1a, eba6abc): --kind flag on start, program-run guards, hermoso-program-plan/v1 types and pre-mutation validation. program-lifecycle (t_f84cbd2a, 89f9fd7): tracking phase transition and completion gate. program-tracking (t_7cc21b3a, cd9b1ac): next/set-status/sync/show/list commands with deterministic topological selection and drift reconciliation. program-integration (t_96b54b39, 0d5759f): fan-in merge of both sibling branches, CLI dispatch resolution, wire-compatibility envelope tests across all 6 program subcommands. Orchestrator independently ran go build ./... and go test ./... -count=1 in every worker worktree: all 12 packages pass with zero failures in each round. construction integrate merged 0d5759f into the feature branch; feature worktree HEAD is 0a89104.",
+  "completed_at": "2026-12-10T02:38:24-06:00",
+  "decisions": [
+    "Workers committed in their kanban worktrees and synchronized identical commits into the Hermoso-managed item worktrees before work complete, so integrate consumed managed branches.",
+    "program-integration merged both sibling item branches (89f9fd7, cd9b1ac) itself before adding wire-compatibility tests, keeping the fan-in merge conflict-free.",
+    "All workers used stdlib only (encoding/json + git plumbing) per Constitution V; no new dependencies introduced."
+  ],
+  "evidence": [
+    {
+      "context": {
+        "schema_version": "hermoso-context/v1",
+        "project_id": "project-6931050b88ce84ea7389cf01",
+        "feature_id": "program-tracking",
+        "run_id": "run-cca8f84a23f7f2f56307f749",
+        "repository": {
+          "repository": "/Users/marcos/Projects/hermoso",
+          "remote_url": "https://github.com/bocacorazon/hermoso.git",
+          "default_branch": "main"
+        }
+      },
+      "id": "ev-round1-foundation",
+      "kind": "test_run",
+      "summary": "t_fe84ef1a: go build clean; go test ./... -count=1 all 12 packages ok; cherry-pick eba6abc present and clean in managed item worktree",
+      "command": "go build ./... && go test ./... -count=1  (worktree .worktrees/t_fe84ef1a, verified by orchestrator)",
+      "recorded_at": "2026-12-10T02:38:24-06:00"
+    },
+    {
+      "context": {
+        "schema_version": "hermoso-context/v1",
+        "project_id": "project-6931050b88ce84ea7389cf01",
+        "feature_id": "program-tracking",
+        "run_id": "run-cca8f84a23f7f2f56307f749",
+        "repository": {
+          "repository": "/Users/marcos/Projects/hermoso",
+          "remote_url": "https://github.com/bocacorazon/hermoso.git",
+          "default_branch": "main"
+        }
+      },
+      "id": "ev-round2-lifecycle",
+      "kind": "test_run",
+      "summary": "t_f84cbd2a: go build clean; all 12 packages ok; managed worktree has 89f9fd7 on Hermoso item branch",
+      "command": "go build ./... && go test ./... -count=1  (worktree .worktrees/t_f84cbd2a, verified by orchestrator)",
+      "recorded_at": "2026-12-10T02:38:24-06:00"
+    },
+    {
+      "context": {
+        "schema_version": "hermoso-context/v1",
+        "project_id": "project-6931050b88ce84ea7389cf01",
+        "feature_id": "program-tracking",
+        "run_id": "run-cca8f84a23f7f2f56307f749",
+        "repository": {
+          "repository": "/Users/marcos/Projects/hermoso",
+          "remote_url": "https://github.com/bocacorazon/hermoso.git",
+          "default_branch": "main"
+        }
+      },
+      "id": "ev-round2-tracking",
+      "kind": "test_run",
+      "summary": "t_7cc21b3a: go build clean; all 12 packages ok; managed worktree has cd9b1ac",
+      "command": "go build ./... && go test ./... -count=1  (worktree .worktrees/t_7cc21b3a, verified by orchestrator)",
+      "recorded_at": "2026-12-10T02:38:24-06:00"
+    },
+    {
+      "context": {
+        "schema_version": "hermoso-context/v1",
+        "project_id": "project-6931050b88ce84ea7389cf01",
+        "feature_id": "program-tracking",
+        "run_id": "run-cca8f84a23f7f2f56307f749",
+        "repository": {
+          "repository": "/Users/marcos/Projects/hermoso",
+          "remote_url": "https://github.com/bocacorazon/hermoso.git",
+          "default_branch": "main"
+        }
+      },
+      "id": "ev-round3-integration",
+      "kind": "test_run",
+      "summary": "t_96b54b39: go build clean; 12 packages ok, zero FAIL; wire-compat envelope tests cover all 6 program subcommands",
+      "command": "go build ./... && go test ./... -count=1  (worktree .worktrees/t_96b54b39, verified by orchestrator)",
+      "recorded_at": "2026-12-10T02:38:24-06:00"
+    },
+    {
+      "context": {
+        "schema_version": "hermoso-context/v1",
+        "project_id": "project-6931050b88ce84ea7389cf01",
+        "feature_id": "program-tracking",
+        "run_id": "run-cca8f84a23f7f2f56307f749",
+        "repository": {
+          "repository": "/Users/marcos/Projects/hermoso",
+          "remote_url": "https://github.com/bocacorazon/hermoso.git",
+          "default_branch": "main"
+        }
+      },
+      "id": "ev-integrate",
+      "kind": "test_run",
+      "summary": "construction integrate changed=true; feature branch HEAD 0a89104 merges integrated branch 0d5759f",
+      "command": "hermoso construction integrate project-6931050b88ce84ea7389cf01 program-tracking run-cca8f84a23f7f2f56307f749 /Users/marcos/Projects/hermoso --json",
+      "recorded_at": "2026-12-10T02:38:24-06:00"
+    }
+  ]
+}
