@@ -214,12 +214,52 @@ func (m *Manager) Verification(
 		return Worktree{}, errors.New("verification candidate must be a resolvable Git commit")
 	}
 	id := fmt.Sprintf("attempt-%d", attempt)
-	return m.ensure(ctx, Worktree{
+	worktree, err := m.ensure(ctx, Worktree{
 		Kind: "verification", ID: id,
 		Branch:       m.namespace + "/run/" + runID + "/verification/" + id,
 		Path:         filepath.Join(m.worktrees, runID, "verification", id),
 		ParentBranch: candidateCommit,
 	})
+	if err != nil {
+		return Worktree{}, err
+	}
+	if err := m.syncVerificationWorktree(worktree, candidateCommit); err != nil {
+		return Worktree{}, err
+	}
+	return worktree, nil
+}
+
+// syncVerificationWorktree fast-forwards a reused attempt worktree onto the
+// recorded candidate commit. A no-op remediation merge can advance the integrated
+// candidate after an attempt worktree was created; because blocked attempts do not
+// consume the semantic budget, the next verification run reuses the stale worktree
+// and the pre-flight check dead-ends with "workspace is not at the integrated
+// candidate commit" (issue #18). Only a clean fast-forward is performed: a diverged
+// history is surfaced as an actionable error rather than silently reset.
+func (m *Manager) syncVerificationWorktree(worktree Worktree, candidateCommit string) error {
+	head, err := git(worktree.Path, "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	if head == candidateCommit {
+		return nil
+	}
+	if inProgress(worktree.Path) {
+		return fmt.Errorf("%w: merge is in progress in %s", ErrUnsafeReuse, worktree.Path)
+	}
+	if err := m.requireClean(worktree); err != nil {
+		return err
+	}
+	if !gitSuccess(worktree.Path, "merge-base", "--is-ancestor", head, candidateCommit) {
+		return fmt.Errorf(
+			"%w: verification worktree %s at %s has diverged from candidate %s and cannot be fast-forwarded",
+			ErrUnsafeReuse, worktree.Path, head, candidateCommit,
+		)
+	}
+	if _, err := git(worktree.Path, "merge", "--ff-only", candidateCommit); err != nil {
+		return fmt.Errorf("fast-forward verification worktree %s to candidate %s: %w", worktree.Path, candidateCommit, err)
+	}
+	return nil
 }
 
 func (m *Manager) WorktreeClean(worktree Worktree) error {

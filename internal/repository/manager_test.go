@@ -340,6 +340,80 @@ func TestPreexistingDeterministicBranchIsNotReusedWithoutOwnership(t *testing.T)
 	}
 }
 
+// TestVerificationResyncsReusedWorktreeToAdvancedCandidate is the regression for
+// issue #18: a no-op remediation merge advances the integrated candidate after an
+// attempt worktree was created. Because blocked attempts do not consume the
+// semantic budget, the next verification run reuses attempt-1, which is still
+// parked at the stale candidate. The reused worktree must be fast-forwarded to the
+// recorded candidate commit instead of dead-ending the pre-flight check.
+func TestVerificationResyncsReusedWorktreeToAdvancedCandidate(t *testing.T) {
+	t.Parallel()
+	repo := testutil.NewRepository(t)
+	manager := newTestManager(t, repo)
+	ctx := context.Background()
+
+	repo.Write("candidate1.txt", "first candidate\n")
+	firstCandidate := repo.Commit("candidate one")
+	worktree, err := manager.Verification(ctx, "run-1", "feature-1", 1, firstCandidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head, err := manager.CurrentCommit(worktree); err != nil || head != firstCandidate {
+		t.Fatalf("initial verification HEAD = %q, %v; want %q", head, err, firstCandidate)
+	}
+
+	// A remediation round advances the integrated candidate to a descendant.
+	repo.Write("remediation.txt", "no-op remediation\n")
+	secondCandidate := repo.Commit("candidate two")
+
+	resynced, err := manager.Verification(ctx, "run-1", "feature-1", 1, secondCandidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := manager.CurrentCommit(resynced)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head != secondCandidate {
+		t.Fatalf("reused verification HEAD = %q, want advanced candidate %q (issue #18)", head, secondCandidate)
+	}
+}
+
+// TestVerificationRejectsDivergedWorktreeWithoutFastForward guards the safety net
+// in syncVerificationWorktree: when the attempt worktree history is not an ancestor
+// of the candidate (a diverged, non-fast-forwardable state), the run must surface an
+// actionable ErrUnsafeReuse naming the worktree and candidate rather than silently
+// resetting or merging unrelated history.
+func TestVerificationRejectsDivergedWorktreeWithoutFastForward(t *testing.T) {
+	t.Parallel()
+	repo := testutil.NewRepository(t)
+	manager := newTestManager(t, repo)
+	ctx := context.Background()
+
+	repo.Write("candidate1.txt", "first candidate\n")
+	firstCandidate := repo.Commit("candidate one")
+	worktree, err := manager.Verification(ctx, "run-1", "feature-1", 1, firstCandidate)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Drive the attempt worktree onto a line that the candidate will not descend from.
+	commitFile(t, worktree.Path, "local.txt", "local\n", "local worktree commit")
+
+	// Advance the integrated candidate on a separate line; it is not a descendant of
+	// the worktree HEAD, so a fast-forward is impossible.
+	repo.Write("remediation.txt", "no-op remediation\n")
+	advancedCandidate := repo.Commit("candidate two")
+
+	_, err = manager.Verification(ctx, "run-1", "feature-1", 1, advancedCandidate)
+	if !errors.Is(err, ErrUnsafeReuse) {
+		t.Fatalf("diverged candidate error = %v, want ErrUnsafeReuse", err)
+	}
+	if !strings.Contains(err.Error(), worktree.Path) || !strings.Contains(err.Error(), advancedCandidate) {
+		t.Errorf("diverged error %q does not name the worktree and candidate commit", err)
+	}
+}
+
 func newTestManager(t *testing.T, repo *testutil.Repository) *Manager {
 	t.Helper()
 	manager, err := NewManager(repo.Root, filepath.Join(repo.Root, ".managed-worktrees"), "hermoso")
