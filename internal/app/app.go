@@ -177,6 +177,8 @@ func (a application) run(ctx context.Context, args []string) int {
 		return a.runResume(ctx, args[1:])
 	case "release":
 		return a.runRelease(ctx, args[1:])
+	case "program":
+		return a.runProgram(ctx, args[1:])
 	default:
 		return a.out.usageError(fmt.Sprintf("unknown command %q", args[0]))
 	}
