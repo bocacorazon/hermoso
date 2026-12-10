@@ -1,7 +1,7 @@
 ---
 name: hermoso-verification
 description: "Use when construction reaches awaiting_verification to run the approved hidden contract read-only, interpret its persisted report, apply qualitative rubric judgments for pending outcomes, author remediation specs for failed attempts, route one remediation round, and publish passing Gherkin."
-version: 1.2.0
+version: 1.3.0
 author: Hermoso
 license: MIT
 platforms: [linux, macos, windows]
@@ -230,6 +230,27 @@ The skill provides the qualitative assessment (pass/fail, reasoning, criteria).
   The amendment recomputes the design-package hash and updates the existing
   approval to it automatically.
 
+  Corrected probe artifacts must carry refreshed `content_hash` values in
+  `contract.artifacts[]` (`sha256:<hex>` of the new bytes — ValidateContract
+  enforces hash↔bytes and rejects undeclared assets). Pre-test the corrected
+  probes BEFORE amending: run each with CWD at the attempt worktree root (probes
+  build the candidate binary from there via `find_repo_root()`); all must exit 0.
+  This protects the fresh attempt budget. Pre-test failures mean the fix is wrong,
+  not that the attempt budget is spent.
+
+  Reaching amend from `awaiting_judgment`: amend is NOT directly reachable from
+  `awaiting_judgment`. Route: resolve the pending surfaces first (forces verdict
+  re-aggregation → `construction/awaiting_remediation`), then author the
+  remediation round as a NO-OP confirmation — the work graph still requires ≥1
+  item, so include a single "confirm build+test green, zero code changes" item,
+  execute it in the item worktree, `construction integrate` (no new commits),
+  author the round-2 phase-result, `result put` → `construction/awaiting_verification`,
+  where amend is allowed. The remediation round is discarded on amend; round 0
+  keeps its integrated result and phase-result file stays as the human record.
+  Amend clears ALL verification history including surface resolutions — after the
+  fresh `verification run`, re-resolve surfaces (reuse the earlier resolution
+  file once node IDs are confirmed present in the new snapshot).
+
   Amendment is allowed from `verification/blocked` or
   `construction/awaiting_verification`. It does NOT consume a verification
   attempt — the old attempts tested a different (buggy) contract and are
@@ -277,8 +298,13 @@ The later publication commit may contain only the approved Gherkin artifacts.
 
 ## Release Phase
 
-After verification passes and Gherkin is published, the run is in
-`awaiting_release`. First confirm the root checkout is on the default branch with a
+After verification passes (and Gherkin is published for contracts that declare
+Gherkin artifacts), the run is in `awaiting_release`. Deterministic-only contracts
+have no publication step: `run.Publication` stays nil and the release proceeds
+without a publication commit (Release only errors on a missing publication when
+the contract declares Gherkin artifacts).
+
+Before releasing, confirm the root checkout is on the default branch with a
 clean tracked tree — the merge lands on the root's current branch, so a stale or
 feature-branch checkout merges the feature into the wrong place. Then run:
 
