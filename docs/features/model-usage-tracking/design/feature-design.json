@@ -266,7 +266,7 @@
     },
     {
       "id": "ac-flip-policy-mid-run",
-      "statement": "Given a run in any phase, when the user runs hermeso follow-through ... gated (or auto), then subsequent transitions respect the new policy.",
+      "statement": "Given a run in any phase, when the user runs hermoso follow-through ... gated (or auto), then subsequent transitions respect the new policy.",
       "requirement_ids": [
         "req-follow-through-policy"
       ]
@@ -379,7 +379,7 @@
     },
     {
       "decision": "Attribution via time-window overlap rather than explicit session_id fields in run state",
-      "rationale": "Adding session_id to run state requires instrumenting every Hermeso skill dispatch. This is invasive and better deferred to a future increment. Time-window overlap is correct for the estimation use case this feature targets."
+      "rationale": "Adding session_id to run state requires instrumenting every Hermoso skill dispatch. This is invasive and better deferred to a future increment. Time-window overlap is correct for the estimation use case this feature targets."
     },
     {
       "decision": "Coarse backfill from session duration metadata rather than session transcript parsing",
