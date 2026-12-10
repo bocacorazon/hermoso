@@ -37,6 +37,9 @@ func (s Service) RunVerification(
 	if err != nil {
 		return domain.Run{}, domain.VerificationReport{}, err
 	}
+	if run.IsProgram() {
+		return domain.Run{}, domain.VerificationReport{}, errors.New("verification is not supported for a program run")
+	}
 	construction := run.LatestConstruction()
 	if run.Phase != domain.PhaseConstruction || run.Status != domain.StatusAwaitingVerification ||
 		construction == nil || construction.Result == nil ||
@@ -629,6 +632,9 @@ func (s Service) PutSurfaceResolutions(
 	if err != nil {
 		return domain.Run{}, domain.VerificationReport{}, err
 	}
+	if run.IsProgram() {
+		return domain.Run{}, domain.VerificationReport{}, errors.New("verification resolve is not supported for a program run")
+	}
 	if run.Phase != domain.PhaseVerification || run.Status != domain.StatusAwaitingJudgment {
 		return domain.Run{}, domain.VerificationReport{}, errors.New("surface resolution requires a run in awaiting_judgment state")
 	}
@@ -779,6 +785,13 @@ func (s Service) PutRemediation(
 	execution domain.ContextRef,
 	data []byte,
 ) (domain.Run, bool, error) {
+	currentRun, err := s.Store.Run(ctx, execution)
+	if err != nil {
+		return domain.Run{}, false, err
+	}
+	if currentRun.IsProgram() {
+		return domain.Run{}, false, errors.New("verification remediate is not supported for a program run")
+	}
 	var spec domain.SkillRemediation
 	if err := json.Unmarshal(data, &spec); err != nil {
 		return domain.Run{}, false, fmt.Errorf("decode skill remediation: %w", err)
@@ -893,6 +906,9 @@ func (s Service) JudgeVerification(
 	run, err := s.Store.Run(ctx, execution)
 	if err != nil {
 		return domain.Run{}, domain.VerificationReport{}, err
+	}
+	if run.IsProgram() {
+		return domain.Run{}, domain.VerificationReport{}, errors.New("verification judge is not supported for a program run")
 	}
 	if run.Status != domain.StatusAwaitingJudgment {
 		return domain.Run{}, domain.VerificationReport{}, fmt.Errorf(
