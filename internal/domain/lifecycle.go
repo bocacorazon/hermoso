@@ -35,6 +35,7 @@ const (
 type Run struct {
 	SchemaVersion         string                `json:"schema_version"`
 	Context               ContextRef            `json:"context"`
+	Kind                  FeatureKind           `json:"kind,omitempty"`
 	Phase                 Phase                 `json:"phase"`
 	Status                RunStatus             `json:"status"`
 	Revision              uint64                `json:"revision"`
@@ -129,10 +130,23 @@ type IntegratedCommit struct {
 	Commit string `json:"commit"`
 }
 
+func (r Run) IsProgram() bool {
+	if r.Kind == FeatureKindProgram {
+		return true
+	}
+	if r.Design != nil && r.Design.Feature.Feature.Kind == FeatureKindProgram {
+		return true
+	}
+	return false
+}
+
 func (r Run) Validate() error {
 	var errs ValidationErrors
 	validateVersion(r.SchemaVersion, &errs)
 	r.Context.validate("context", &errs)
+	if !r.Kind.Valid() {
+		errs.add("kind", "must be atomic or program")
+	}
 	if !r.Phase.valid() {
 		errs.add("phase", "is not a recognized phase")
 	}
