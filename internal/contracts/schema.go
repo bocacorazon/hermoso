@@ -20,6 +20,7 @@ func featureDesignSchema() map[string]any {
 		"revision":       positiveInteger(),
 		"feature": object([]string{"id", "title", "objective", "target_repository"}, map[string]any{
 			"id":                id(),
+			"kind":              map[string]any{"enum": []string{"atomic", "program"}},
 			"title":             nonEmptyString(),
 			"objective":         nonEmptyString(),
 			"target_repository": ref("target"),
