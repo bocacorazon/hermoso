@@ -6,6 +6,29 @@ model swaps, endpoint moves, Hermes updates). A profile can exist with its
 gateway reporting "running" while the bound endpoint is down or serving a
 different model ID; only an end-to-end probe proves the full chain.
 
+## Fleet Change Procedure
+
+When a model is retired, added, or swapped on the NUC fleet, update every
+reference in one pass — stale references are the failure mode, not the edit
+itself:
+
+1. **Bindings** — grep the repo for the retired profile/model name first, then
+   re-point every phase in `profiles/default.yaml`. Docs
+   (`docs/model-fleet-strategy.md`) and skill references drift too — list what
+   still names the old model and update or flag it.
+2. **Guard test** — `go test ./skills/ -run TestDefaultProfileBindings` from
+   the repo root validates the phase→profile bindings.
+3. **Replacement smoke test** — send one real completion through llama-swap
+   and confirm the served model ID (layers 3–4 below).
+4. **Orphan sweep** — the retired Hermes profile directory
+   (`~/.hermes/profiles/<name>/`) exists on every machine that runs Hermes
+   (Mac Studio and NUC), and stale alias entries linger in the replacement
+   profile's config. Surface them; deletion is the user's call.
+5. **Commit without gating** — a completed, test-passing binding change is
+   committed and pushed directly (merge-to-main is deploy for this project);
+   report what landed and list optional cleanups as follow-ups. Ending the
+   turn on "shall I commit?" reads as stalling.
+
 ## Layers, cheapest first
 
 1. **Bindings** — read `profiles/default.yaml`; list every Hermes profile the

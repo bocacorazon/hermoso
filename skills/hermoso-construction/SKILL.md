@@ -180,9 +180,25 @@ Process cards in topological readiness order:
 5. bind it immediately with the Hermoso CLI;
 6. refresh status before creating newly ready cards.
 
-Never create a card without binding it. If creation succeeds but binding fails,
+Mechanics for steps 2–3: dump each card's `body` to a file and create with
+`hermes kanban create "<title>" --body-file <path>` plus the exact compiled
+fields as flags — `--assignee <profile>`, `--parent <kanban task-id>` per
+resolved logical parent, `--workspace worktree:<prepared workspace_path>`,
+`--tenant`, `--priority`, `--idempotency-key`, `--max-runtime
+<runtime_budget_seconds>`, and one `--skill` per `forced_skills` entry.
+The compiled body carries embedded newlines and flag-like lines that break
+inline shell quoting — `--body-file` is the quoting-safe path.
+
+Never create a card without binding. If creation succeeds but binding fails,
 block and report the orphan task ID; do not create a duplicate — unless the
-failure is the dispatch race (a worker already started the work): pitfall 28.
+failure is the dispatch race (a worker already started the work).
+
+Binding triggers the dispatcher: the card usually reaches `running` within
+seconds — a dispatcher client picks up `ready` tasks even when no obvious
+daemon process is visible in `ps`. Confirm pickup with `hermes kanban show
+<id>` (or a sqlite status query) shortly after binding rather than assuming a
+manual dispatch step; reserve `hermes kanban dispatch` for recovering
+bound-but-unspawned cards (pitfall 23).
 
 ## Worker Lifecycle
 
@@ -223,8 +239,15 @@ modes (local-model workers, seen repeatedly across features):
 
 Orchestrator duties:
 
-- Set up a watcher (poll `hermes kanban show <task>` until the task leaves
-  running) — dispatch gives no completion notification. In the polling loop,
+- Set up a watcher (poll `hermoso kanban show <task>` until the task leaves
+  running) — dispatch gives no completion notification. Make it bounded: a
+  deadline of the task's max-runtime plus buffer, bail after repeated DB
+  failures (dead endpoint), and run it as a background process with completion
+  notify. Polling `~/.hermes/kanban.db` directly (`SELECT id,status FROM tasks
+  WHERE id IN (...)`) is CLI-independent and fast; note that
+  `hermes kanban show <id> --json` wraps the task, so top-level
+  `status`/`assignee` keys parse as None — use the nested shape, the plain-text
+  output, or sqlite.
   never use `status` as a variable name — it is read-only in zsh and kills
   the watcher at the first assignment; use `st` or `task_status`. A worker
   that exits rc=0 without a terminal kanban command is recorded `crashed`
@@ -236,6 +259,11 @@ Orchestrator duties:
 - On completion, check ALL of: which directories changed (`git status` in the
   kanban worktree, the managed item worktree, and the main checkout), what was
   committed, and run the card's validation commands yourself.
+- A green suite alone does not prove the contract: run the contract's named
+  tests explicitly (e.g. `go test <pkgs> -run 'TestA|TestB' -count=1 -v`)
+  and confirm each required name appears as `--- PASS`; smoke-run delivered
+  CLIs with a sample config and check the emitted artifacts. A worker can
+  pass its own tests while missing required ones.
 - Salvage pattern when output is partial: fix the defects yourself, commit on
   the worker's branch with an honest message naming what was salvaged vs
   orchestrator-fixed, merge that branch into the managed worktree
@@ -288,6 +316,13 @@ For code needing human review, follow `kanban-worker` and use a
 `review-required:` block. Construction is complete only when every required
 work item is done, integration checks pass, no unresolved blockers remain, and
 the validated construction `phase-result` is persisted by `hermoso result put`.
+When authoring the phase-result JSON: the top-level `schema_version` must be
+the string `"2"` (a JSON number fails decoding with
+`cannot unmarshal number into Go struct field PhaseResult.schema_version`),
+`status: "completed"` requires `unresolved_blockers` absent or empty, and each
+`evidence` item repeats the full `hermoso-context/v1` context tuple.
+Known-good shape: `templates/construction-phase-result.json` (copy it, replace
+the `<...>` placeholders, keep `schema_version` as the string `"2"`).
 The resulting `awaiting_verification` state is handled by
 `hermoso-verification`. A first failed attempt may create one remediation round;
 dispatch it through the same ready/bind/start/complete lifecycle. Do not create
@@ -327,7 +362,12 @@ dispatch.
 6. Copying skills or profile files into the target repository.
 7. Claiming internal repository APIs are current CLI commands.
 8. Trusting a worker's "done" without verifying placement, commits, and tests.
-9. Dispatching without confirming the profile's model endpoint is up.
+9. Dispatching without confirming the profile's model endpoint is up. A
+    recent successful worker run on the same profile is itself liveness
+    proof. When the endpoint config is needed, read the profile yaml /
+    `~/.hermes/config.yaml` directly — never grep `~/.hermes/profiles/`
+    recursively: its `cache/` dirs hold megabytes of logs and plugin
+    catalogs that drown the result.
 10. Expecting max-runtime enforcement without a kanban daemon running.
 11. Running `hermoso release` while the root checkout sits on a feature branch.
 12. Running long verification contracts in the foreground.
@@ -352,8 +392,11 @@ dispatch.
 15. **`construction ready` emits cards dependency-ordered, not all at once.**
     Only items whose parents are complete come back ready. On the first call
     expect just the root lane(s); after each `work complete`, re-run
-    `construction ready` to receive the next wave. This polling loop is what
-    replaces "create all cards and link later".
+    re-run `construction ready` to receive the next wave. This polling loop
+    is what replaces "create all cards and link later". The response is an
+    envelope — cards live under `data.cards`, not at the top level;
+    parsing the wrong level reads as "zero ready cards" when the run state
+    is fine.
 16. **Pre-profile runs: `init --profile` does NOT retro-bind an existing
     project** — it returns the existing project unchanged, so
     `construction prepare` still fails with `no profile configured for
@@ -434,10 +477,13 @@ dispatch.
     and verify importability of the key deps first.
 26. **Worker commits land on `wt/<task-id>` branches in kanban-owned
     worktrees, NOT the Hermoso-prepared item worktrees.** The commits are in
-    the shared object database, so cherry-pick them into the managed worktree:
-    `cd <hermoso-item-worktree> && git cherry-pick <sha>` (skip if
-    already-present — empty cherry-pick means the commit already landed).
-    Then `work complete`. The kanban worktree's branch is ephemeral;
+    the shared object database, so the managed worktree must hold them before
+    `work complete`/integrate: `cd <hermoso-item-worktree> && git
+    cherry-pick <sha>` (skip if already-present — empty cherry-pick means the
+    commit already landed). The worker may cherry-pick itself — verify rather
+    than assume or duplicate: the item worktree log contains the commit, its
+    status is clean, and the worker's base is an ancestor of the branch being
+    integrated (`git merge-base --is-ancestor <base> <branch>`). The kanban worktree's branch is ephemeral;
     the Hermoso worktree is the canonical lane record.
 27. **Only `completed` work items are unbindable** — `task bind` accepts
     `pending`, `blocked`, and `started` items (so a worker calling `work start`
@@ -447,6 +493,18 @@ dispatch.
     placeholder body — the dispatcher can claim the card before any later
     `hermes kanban edit --body` fix lands. To stop a dispatch loop, `block`
     the task; reclaim alone will not stop it.
+28. **`construction integrate` can return `integration.nodes: null` even
+    though the merge succeeded** (`changed: true`). The response field is not
+    the proof — the feature worktree's branch is. Before authoring the
+    phase-result, confirm `git -C <feature-worktree> log --oneline -1` shows
+    the merge commit of the integrated branch (and the integrated branch is
+    an ancestor of it).
+29. **Run phase/status transitions are confirmed by the mutating command's
+    own response** — `result put` echoes `data.run.phase`/`status` (the
+    `awaiting_verification` transition). Follow-up reads are weaker:
+    human-readable `hermoso status <repo>` prints project-level counts only
+    (use `--json` for run detail), and there is no run-level `show`
+    subcommand — guessing CLI shapes wastes calls and parses as None.
 
 ## Verification Checklist
 

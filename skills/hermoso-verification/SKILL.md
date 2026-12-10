@@ -1,7 +1,7 @@
 ---
 name: hermoso-verification
 description: "Use when construction reaches awaiting_verification to run the approved hidden contract read-only, interpret its persisted report, apply qualitative rubric judgments for pending outcomes, author remediation specs for failed attempts, route one remediation round, and publish passing Gherkin."
-version: 1.1.0
+version: 1.2.0
 author: Hermoso
 license: MIT
 platforms: [linux, macos, windows]
@@ -88,11 +88,21 @@ in `awaiting_judgment` until the verdict is no longer pending.
 
 1. Read the Phase 1 report. Pending surface resolutions have `status: "pending"`.
 
-2. For each pending surface, query the candidate model snapshot to find the
-   corresponding node:
-   ```sh
-   hermoso model query <project-id> <repository> evidence <surface-or-invariant-id> --json
-   ```
+2. Find the candidate model nodes for each pending surface. Do NOT query by
+   surface ID with `hermoso model query ... evidence <surface-id>` — pending
+   surfaces exist precisely because they lack cooperative `surface_id`
+   tagging, so the ID is not a node ID and the query returns
+   "unknown model node". Read the snapshot directly instead:
+   - take `report.candidate_model.snapshot_id` and open
+     `.hermoso/model/snapshots/<snapshot-id>/nodes.jsonl`;
+   - grep node IDs by the planned file paths / symbol names
+     (`file:<path>`, `symbol:<path>#<kind>:<name>@<line>`, `test:<path>`);
+   - verify content-level claims by reading the actual files at the candidate
+     commit (`git show <candidate-commit>:<path>`) rather than trusting node
+     titles alone — the planned description names concrete artifacts (types,
+     functions, config keys); confirm each one exists before resolving;
+   - `hermoso model query ... evidence <node-id>` works with real node IDs
+     for spot checks, but the grep over `nodes.jsonl` is the primary tool.
 
 3. Determine whether the candidate implemented the planned surface. Write a
    `SurfaceResolution` entry for each pending surface:
@@ -105,6 +115,12 @@ in `awaiting_judgment` until the verdict is no longer pending.
    ```sh
    hermoso verification resolve <project-id> <feature-id> <run-id> <repository> <resolutions.json> --json
    ```
+
+   When resubmitting an earlier resolution file after a new attempt (e.g. post-amend,
+   which yields a new candidate model snapshot), first confirm every `model_node_id`
+   still exists in the new snapshot's `nodes.jsonl` — file node IDs (`file:<path>`)
+   are stable across snapshots as long as the file exists, so an unchanged file
+   usually resubmits cleanly.
 
 Go validates that all pending surfaces are resolved, applies the invariant
 (unresolved surfaces fail linked judgments), and re-aggregates the verdict.
@@ -238,13 +254,33 @@ The skill provides the qualitative assessment (pass/fail, reasoning, criteria).
   the code (construction is green) and do NOT rerun as-is (the artifact
   reappears and blocks again).
 
+  Second failure mode of the same finding — **stale artifacts in a reused worktree**: attempt
+  worktrees can be reused across runs (check file mtimes: original checkout time means no fresh
+  checkout). Gitignored artifacts left by an earlier attempt are then present in the BEFORE
+  fingerprint; if a judgment wrapper deletes them mid-run, before≠after and the retry blocks again
+  with the identical finding even though every judgment passed. Before retrying, inspect the attempt
+  worktree with `git status --ignored --short` and remove stale gitignored artifacts so the run
+  starts from a clean fingerprint. A blocked attempt does not consume the semantic attempt budget:
+  correct the worktree, `hermoso resume`, and rerun `verification run`.
+
+  Third failure mode of the same class — **stale candidate commit in a reused worktree**:
+  a remediation round, even a no-op one, integrates a merge commit that advances the
+  candidate, while the attempt worktree reused across runs is still checked out at the
+  old commit and setup blocks with "verification workspace is not at the integrated
+  candidate commit". The worktree is clean but behind: confirm `git status` is clean,
+  fast-forward it to the candidate commit from the report (`git merge --ff-only
+  <candidate-commit>`), run `hermoso resume ... --json`, and rerun `verification run`.
+  As with every blocked attempt, the semantic attempt budget is untouched.
+
 The production verdict remains bound to the pre-publication candidate commit.
 The later publication commit may contain only the approved Gherkin artifacts.
 
 ## Release Phase
 
 After verification passes and Gherkin is published, the run is in
-`awaiting_release`. To transition to `released`, run:
+`awaiting_release`. First confirm the root checkout is on the default branch with a
+clean tracked tree — the merge lands on the root's current branch, so a stale or
+feature-branch checkout merges the feature into the wrong place. Then run:
 
 ```sh
 hermoso release <project-id> <feature-id> <run-id> <repository> [check-commands...] --json
@@ -266,6 +302,33 @@ The release command:
   the root repo and retry with `hermoso resume`.
 - On success, transitions to `Release/Released`. The default branch now contains
   the feature.
+
+Pre-flight on the root checkout (beyond branch + clean tree):
+
+- Dirty tracked files (e.g. a design-doc refresh left uncommitted): stash them
+  with a pathspec (`git stash push -m <note> -- <path>`) before releasing and
+  pop after — the merge only touches paths in its diff, which
+  `git diff --stat main...<feature-branch>` shows, so a stash is always safe
+  for files outside that diff.
+- Untracked-file collision: if the feature branch tracks a path that is
+  untracked in the root, the merge aborts with "untracked working tree file
+  would be overwritten". Check with
+  `git ls-tree -r --name-only <feature-branch> -- docs/features/<feature-id>/`
+  against `git status --short` before merging.
+- Check commands must match what the repo actually has: if no `features/`
+  BDD suite exists yet, pass only the language test commands
+  (`go build ./...`, `go test ./...`) — a runner that does not exist blocks
+  the release.
+
+The release merge carries only committed feature-branch content: feature docs under
+`docs/features/[feature-id]/` created by `hermoso start` in the root checkout stay
+untracked — after `released`, commit them in the root as a separate docs commit.
+The docs commit should mirror the previous feature's pattern: design docs, the
+construction plan, plus `work-graph.json` and `construction-phase-result.json`
+extracted from the run store (`construction_rounds[0].graph` and
+`construction_rounds[0].result` in `run.json`).
+Pushing the default branch to the remote is a separate user decision: present the
+ahead count and ask; do not auto-push.
 
 The BDD regression suite is the `features/` directory at the repo root, which
 accumulates all published Gherkin from each feature via `publishPassingGherkin`.

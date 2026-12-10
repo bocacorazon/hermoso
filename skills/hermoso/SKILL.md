@@ -86,7 +86,7 @@ hermoso resume <project-id> <feature-id> <run-id> /absolute/target/repository --
 
 Subcommand `--help` does not work — identity is required for every invocation,
 so a bare `--help` errors with incompatible state. When syntax is unclear,
-re-read the list above or the usage strings in the hermeso repo's
+re-read the list above or the usage strings in the hermoso repo's
 `internal/app/app.go`; positional order matters (`task bind` takes
 `<work-item-id> <task-id>` as trailing positionals — there is no `--card-id`
 flag). The full worked dispatch sequence is in
@@ -141,7 +141,15 @@ hermoso approve design <project-id> <feature-id> <run-id> <repository> <package-
 ```
 
 The implementation rejects approval until both package parts cross-validate,
-and rejects any revision/hash or context mismatch.
+and rejects any revision/hash or context mismatch. The `<package-hash>` is the
+design package's `package_hash` field — the hash of the whole package (design
++ verification contract) as exposed in the run's design state — NOT the
+`feature_hash` of the design document alone; both live side by side in the run
+state and approve checks the package one. The `<package-hash>` is the
+design package's `package_hash` field — the hash of the whole package (design
++ verification contract) as exposed in the run's design state — NOT the
+`feature_hash` of the design document alone; both live side by side in the run
+state and approve checks the package one.
 
 ## Right-Sized Design
 

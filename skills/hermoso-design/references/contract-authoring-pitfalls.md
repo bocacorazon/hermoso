@@ -24,18 +24,22 @@ python3 -c "import json,glob; f=glob.glob('.hermoso/model/snapshots/*/manifest.j
 The `current.json` file does NOT expose `vocabulary_version` — only the
 snapshot manifest does. Always read the manifest, not `current.json`.
 
-## Existing Surfaces Require Non-Empty model_node_id
+## Existing Surfaces: model_node_id Must Match the Node Kind
 
 The feature-design validator requires `source: "existing"` surfaces to
-have a non-empty `model_node_id` referencing a real model spine node. But
-the Tree-sitter model spine only produces file-level nodes for Go, JS, TS,
-and Python files — NOT markdown files. SKILL.md and other .md files have
-no model nodes.
+have a non-empty `model_node_id` referencing a real model spine node, and
+`hermoso design put` additionally cross-checks the node KIND against the
+surface kind. `interface:` nodes (e.g. a CLI entry point such as
+`interface:cmd-dobonomo-main`) pass; `file:` nodes do NOT — a library or
+file surface pointing at a `file:` node fails `design put` with
+`does not match model interface kind`, even though the file node exists
+in the snapshot. Markdown and YAML have no model nodes at all.
 
-**Fix:** For files the model spine can't see (markdown, YAML, etc.), use
-`source: "planned"` instead of `"existing"`. The modification you're
-planning to make IS a planned change — the file exists but the spine can't
-reference it.
+**Proven pattern:** declare only true interfaces / entry points as
+`source: "existing"` with an `interface:` model_node_id. Declare every
+file the feature modifies — Go source included — as `source:
+"planned"` with NO model_node_id. The planned modification IS a planned
+change; the surface describes the change, not the pre-existing file.
 
 ## unresolved_questions Must Be Empty
 
@@ -127,6 +131,12 @@ Do NOT place verification artifacts in a sibling directory next to
 `design/` — the only way to reach them would be `../verification/...`
 which the path validator rejects.
 
+A gitignored staging directory such as `.hermoso-staging/<feature-slug>/`
+(contract at its root, `probes/` subdirectory) is a clean choice for the
+contract directory: probes run with cwd at the verification worktree and
+reach the artifacts through the `HERMOSO_VERIFICATION_ASSETS` env var, and
+the staging path keeps probe files out of the repository diff.
+
 ## Verification Contract Must Cover Every AC and Requirement
 
 `hermoso verification put` cross-validates that every acceptance criterion
@@ -212,6 +222,20 @@ add separate `coverage_exclusions` entries for each `target_kind`:
 
 A single requirement exclusion does NOT cover its acceptance criterion —
 the validator checks both independently.
+
+## Golden Oracles Must Reflect the Engine's Actual NULL Semantics
+
+Hand-written golden files fail silently when the expectation assumes a
+different NULL/zero representation than the engine emits. In the
+allocate-residual-entity run, the golden oracle expected
+`residual_amount: null` for an uncorrelated residual, but the engine's
+`TRY_CAST`/`COALESCE` path emits `"0"` — the judgment failed on a
+behavior the design considered correct.
+
+**Rule:** generate golden expectations by running the engine and
+capturing its real output, or verify every NULL/zero edge case against
+the engine's actual output format before sealing the contract. A golden
+that has never been observed against the engine is a guess.
 
 ## New Schema Fields Rejected Until the Binary Supports Them
 

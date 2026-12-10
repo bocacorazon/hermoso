@@ -669,10 +669,12 @@ If the user returns mid-process (before contracts are persisted):
   machine supports `awaiting_approval` indefinitely.
 - **Never infer context.** Always pass explicit project-id, feature-id, run-id,
   repository to every `hermoso` command.
-- **Do not block on an unanswered clarify question.** When a question times
-  out, proceed with your recommended default, mark it prominently as vetoable
-  in the presented design, and let the approval gate catch it — approval
-  still requires an explicit yes.
+- **Do not block on an unanswered clarify question.** If a clarify form times
+  out, do not re-prompt the form — re-ask once in plain chat text with numbered
+  options and your recommendation stated (the user can answer inline, e.g.
+  "1:program;2:a"). If that also goes unanswered, proceed with the recommended
+  default, mark it prominently as vetoable in the presented design, and let the
+  approval gate catch it — approval still requires an explicit yes.
 
 ## Artifact Directory Structure
 
@@ -700,6 +702,9 @@ For bounded features, `design.md` is the only artifact (a few paragraphs).
   binding, stale submodule gitlink cleanup, and approve design hash format.
 - `references/superpowers-pattern-analysis.md` — Analysis of the superpowers
   brainstorming skill patterns that informed the v3.0.0 path-branching design.
+- `references/rubber-duck-review.md` — Getting an independent cloud-model
+  critique of a design document: non-top-tier model, inline document text,
+  blunt-ranked findings, and triage against the code before applying.
 
 ## Common Pitfalls
 

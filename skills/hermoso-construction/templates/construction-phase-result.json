@@ -1,0 +1,42 @@
+{
+  "schema_version": "2",
+  "context": {
+    "schema_version": "hermoso-context/v1",
+    "project_id": "<project-id>",
+    "feature_id": "<feature-id>",
+    "run_id": "<run-id>",
+    "repository": {
+      "repository": "<absolute-repo-path>",
+      "remote_url": "<remote-url>",
+      "default_branch": "main"
+    }
+  },
+  "producer": { "skill": "hermoso-construction", "runtime": "agent" },
+  "phase": "construction",
+  "status": "completed",
+  "summary": "<one paragraph: what was built per work item with its commit sha, what the orchestrator independently verified (build/test per worktree, packages passing, zero failures), and the integrate result naming the feature-branch HEAD merge commit>",
+  "completed_at": "<RFC3339 timestamp with timezone offset, e.g. 2026-01-01T00:00:00-06:00>",
+  "decisions": [
+    "<optional: durable decisions made during construction, e.g. how worker commits were synchronized into managed item worktrees>"
+  ],
+  "evidence": [
+    {
+      "context": {
+        "schema_version": "hermoso-context/v1",
+        "project_id": "<project-id>",
+        "feature_id": "<feature-id>",
+        "run_id": "<run-id>",
+        "repository": {
+          "repository": "<absolute-repo-path>",
+          "remote_url": "<remote-url>",
+          "default_branch": "main"
+        }
+      },
+      "id": "ev-<short-slug-lowercase-digits-dots-dash-underscore>",
+      "kind": "test_run",
+      "summary": "<what was run, in which worktree, and the observed result (packages ok, zero failures)",
+      "command": "<exact command as actually run, including the worktree it ran in>",
+      "recorded_at": "<RFC3339 timestamp>"
+    }
+  ]
+}
