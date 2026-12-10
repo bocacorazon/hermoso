@@ -1,4 +1,8 @@
 .obsidian/
-.hermeso-test/
 .hermoso-test/
 .worktrees/
+# Sealed verification probes — non-disclosure: keep the test implementation
+# out of the repo so it cannot reach the construction worktree or the shipped
+# artifact. Sealed copies live in .hermoso/ (clone-local); `verification put`
+# reads these sources once, then verification runs from the sealed store.
+docs/features/*/design/probes/
