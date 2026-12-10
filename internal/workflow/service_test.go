@@ -1497,3 +1497,72 @@ func TestBindTaskAllowsStartedItemAndRejectsCompletedOrConflictingRebind(t *test
 		t.Fatalf("bind on completed item: err=%v, want not bindable from completed", err)
 	}
 }
+
+func TestApproveDesignTransitionsProgramRunToTrackingInProgress(t *testing.T) {
+	t.Parallel()
+	repo := testutil.NewRepository(t)
+	if _, _, err := state.Initialize(context.Background(), repo.Root, testTime); err != nil {
+		t.Fatal(err)
+	}
+	store, _, err := state.Load(context.Background(), repo.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	progRun, err := store.StartRunWithOptions(context.Background(), "my-program", "", domain.FeatureKindProgram, testTime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.PutModelSnapshot(context.Background(), testutil.ModelSnapshot(t, progRun.Context)); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := repository.NewManager(repo.Root, filepath.Join(repo.Root, ".hermoso", "worktrees"), "hermoso")
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := Service{Store: store, Manager: manager, Now: func() time.Time { return testTime.Add(time.Minute) }}
+
+	design := testDesign(t, progRun.Context, 1, "Program objective")
+	run, changed, err := service.PutDesign(context.Background(), progRun.Context, encode(t, design))
+	if err != nil || !changed {
+		t.Fatalf("put design: changed=%v err=%v", changed, err)
+	}
+	run = putVerificationPackage(t, service, progRun.Context, run)
+
+	approved, changed, err := service.ApproveDesign(
+		context.Background(), progRun.Context, run.Design.Revision, run.Design.PackageHash, "developer", "approved program",
+	)
+	if err != nil || !changed {
+		t.Fatalf("approve program design: changed=%v err=%v", changed, err)
+	}
+	if approved.Phase != domain.PhaseTracking {
+		t.Errorf("approved program phase = %q, want %q", approved.Phase, domain.PhaseTracking)
+	}
+	if approved.Status != domain.StatusInProgress {
+		t.Errorf("approved program status = %q, want %q", approved.Status, domain.StatusInProgress)
+	}
+
+	// Verify atomic run behavior is unchanged (reaches construction/pending).
+	atomicRun, err := store.StartRunWithOptions(context.Background(), "my-atomic", "", domain.FeatureKindAtomic, testTime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.PutModelSnapshot(context.Background(), testutil.ModelSnapshot(t, atomicRun.Context)); err != nil {
+		t.Fatal(err)
+	}
+	atomicDesign := testDesign(t, atomicRun.Context, 1, "Atomic objective")
+	atomicRun, _, err = service.PutDesign(context.Background(), atomicRun.Context, encode(t, atomicDesign))
+	if err != nil {
+		t.Fatal(err)
+	}
+	atomicRun = putVerificationPackage(t, service, atomicRun.Context, atomicRun)
+	approvedAtomic, changed, err := service.ApproveDesign(
+		context.Background(), atomicRun.Context, atomicRun.Design.Revision, atomicRun.Design.PackageHash, "developer", "approved atomic",
+	)
+	if err != nil || !changed {
+		t.Fatalf("approve atomic design: changed=%v err=%v", changed, err)
+	}
+	if approvedAtomic.Phase != domain.PhaseConstruction || approvedAtomic.Status != domain.StatusPending {
+		t.Errorf("approved atomic phase/status = %s/%s, want construction/pending", approvedAtomic.Phase, approvedAtomic.Status)
+	}
+}
+

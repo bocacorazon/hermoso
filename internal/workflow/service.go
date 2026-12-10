@@ -232,8 +232,13 @@ func (s Service) ApproveDesign(ctx context.Context, execution domain.ContextRef,
 			return err
 		}
 		run.Design.Approval = &approval
-		run.Phase = domain.PhaseConstruction
-		run.Status = domain.StatusPending
+		if run.Kind == domain.FeatureKindProgram {
+			run.Phase = domain.PhaseTracking
+			run.Status = domain.StatusInProgress
+		} else {
+			run.Phase = domain.PhaseConstruction
+			run.Status = domain.StatusPending
+		}
 		run.Revision++
 		run.UpdatedAt = approval.ApprovedAt
 		changed = true
@@ -410,6 +415,9 @@ func (s Service) Plan(ctx context.Context, execution domain.ContextRef) (domain.
 	run, err := s.Store.Run(ctx, execution)
 	if err != nil {
 		return domain.Run{}, dispatch.Plan{}, err
+	}
+	if run.IsProgram() {
+		return domain.Run{}, dispatch.Plan{}, errors.New("construction is not supported for a program run")
 	}
 	construction := run.CurrentConstruction()
 	if construction == nil || len(construction.Items) == 0 {
@@ -612,6 +620,13 @@ func (s Service) FinishWork(ctx context.Context, execution domain.ContextRef, it
 }
 
 func (s Service) PutResult(ctx context.Context, execution domain.ContextRef, data []byte) (domain.Run, bool, error) {
+	currentRun, err := s.Store.Run(ctx, execution)
+	if err != nil {
+		return domain.Run{}, false, err
+	}
+	if currentRun.IsProgram() {
+		return domain.Run{}, false, errors.New("construction result is not supported for a program run")
+	}
 	var result domain.PhaseResult
 	if err := decodeContract(contracts.PhaseResult, data, execution, &result); err != nil {
 		return domain.Run{}, false, err
@@ -800,6 +815,9 @@ func (s Service) Integrate(ctx context.Context, execution domain.ContextRef, che
 }
 
 func ensureConstructionMutable(run domain.Run) error {
+	if run.IsProgram() {
+		return errors.New("construction is not supported for a program run")
+	}
 	construction := run.LatestConstruction()
 	if run.Status == domain.StatusAwaitingVerification ||
 		(construction != nil && construction.Result != nil && construction.Result.Status == domain.ResultCompleted) {
@@ -1044,6 +1062,9 @@ func (s Service) Release(
 	run, err := s.Store.Run(ctx, execution)
 	if err != nil {
 		return domain.Run{}, repository.IntegrationResult{}, err
+	}
+	if run.IsProgram() {
+		return domain.Run{}, repository.IntegrationResult{}, errors.New("release is not supported for a program run")
 	}
 	if run.Phase != domain.PhaseVerification || run.Status != domain.StatusAwaitingRelease {
 		return domain.Run{}, repository.IntegrationResult{}, errors.New("release requires a run in awaiting_release state")

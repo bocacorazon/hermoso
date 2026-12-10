@@ -138,10 +138,15 @@ func Load(ctx context.Context, start string) (Store, Status, error) {
 }
 
 func (s Store) StartRun(ctx context.Context, featureID string, now time.Time) (domain.Run, error) {
-	return s.StartRunWithProfile(ctx, featureID, "", now)
+	return s.StartRunWithOptions(ctx, featureID, "", "", now)
 }
 
 func (s Store) StartRunWithProfile(ctx context.Context, featureID, profilePath string, now time.Time) (domain.Run, error) {
+	return s.StartRunWithOptions(ctx, featureID, profilePath, "", now)
+}
+
+func (s Store) StartRunWithOptions(ctx context.Context, featureID, profilePath string, kind domain.FeatureKind, now time.Time) (domain.Run, error) {
+	kind = kind.Normalized()
 	var run domain.Run
 	err := s.withLock(ctx, true, func() error {
 		project, err := s.readProjectUnlocked()
@@ -161,6 +166,7 @@ func (s Store) StartRunWithProfile(ctx context.Context, featureID, profilePath s
 				RunID:         runID,
 				Repository:    project.Target,
 			},
+			Kind:        kind,
 			Phase:       domain.PhaseDesign,
 			Status:      domain.StatusPending,
 			Revision:    1,

@@ -11,6 +11,7 @@ type Phase string
 
 const (
 	PhaseDesign       Phase = "design"
+	PhaseTracking     Phase = "tracking"
 	PhaseConstruction Phase = "construction"
 	PhaseVerification Phase = "verification"
 	PhaseRelease      Phase = "release"
@@ -35,6 +36,7 @@ const (
 type Run struct {
 	SchemaVersion         string                `json:"schema_version"`
 	Context               ContextRef            `json:"context"`
+	Kind                  FeatureKind           `json:"kind,omitempty"`
 	Phase                 Phase                 `json:"phase"`
 	Status                RunStatus             `json:"status"`
 	Revision              uint64                `json:"revision"`
@@ -129,10 +131,23 @@ type IntegratedCommit struct {
 	Commit string `json:"commit"`
 }
 
+func (r Run) IsProgram() bool {
+	if r.Kind == FeatureKindProgram {
+		return true
+	}
+	if r.Design != nil && r.Design.Feature.Feature.Kind == FeatureKindProgram {
+		return true
+	}
+	return false
+}
+
 func (r Run) Validate() error {
 	var errs ValidationErrors
 	validateVersion(r.SchemaVersion, &errs)
 	r.Context.validate("context", &errs)
+	if !r.Kind.Valid() {
+		errs.add("kind", "must be atomic or program")
+	}
 	if !r.Phase.valid() {
 		errs.add("phase", "is not a recognized phase")
 	}
@@ -469,7 +484,7 @@ func (r Run) Validate() error {
 }
 
 func (p Phase) valid() bool {
-	return p == PhaseDesign || p == PhaseConstruction || p == PhaseVerification || p == PhaseRelease
+	return p == PhaseDesign || p == PhaseTracking || p == PhaseConstruction || p == PhaseVerification || p == PhaseRelease
 }
 
 func statusAllowed(phase Phase, status RunStatus) bool {
@@ -479,6 +494,8 @@ func statusAllowed(phase Phase, status RunStatus) bool {
 	switch phase {
 	case PhaseDesign:
 		return status == StatusPending || status == StatusInProgress || status == StatusAwaitingApproval || status == StatusCompleted
+	case PhaseTracking:
+		return status == StatusInProgress || status == StatusCompleted
 	case PhaseConstruction:
 		return status == StatusPending || status == StatusInProgress || status == StatusCompleted || status == StatusAwaitingVerification || status == StatusAwaitingRemediation
 	case PhaseVerification:
@@ -506,7 +523,13 @@ var legalTransitions = map[lifecycleState]map[lifecycleState]struct{}{
 		{PhaseDesign, StatusInProgress}: {}, {PhaseDesign, StatusCancelled}: {},
 	},
 	{PhaseDesign, StatusAwaitingApproval}: {
-		{PhaseConstruction, StatusPending}: {}, {PhaseDesign, StatusInProgress}: {}, {PhaseDesign, StatusCancelled}: {},
+		{PhaseConstruction, StatusPending}: {}, {PhaseTracking, StatusInProgress}: {}, {PhaseDesign, StatusInProgress}: {}, {PhaseDesign, StatusCancelled}: {},
+	},
+	{PhaseTracking, StatusInProgress}: {
+		{PhaseTracking, StatusBlocked}: {}, {PhaseTracking, StatusCompleted}: {}, {PhaseTracking, StatusCancelled}: {},
+	},
+	{PhaseTracking, StatusBlocked}: {
+		{PhaseTracking, StatusInProgress}: {}, {PhaseTracking, StatusCancelled}: {},
 	},
 	{PhaseConstruction, StatusPending}: {
 		{PhaseDesign, StatusAwaitingApproval}: {}, {PhaseConstruction, StatusInProgress}: {}, {PhaseConstruction, StatusCancelled}: {},

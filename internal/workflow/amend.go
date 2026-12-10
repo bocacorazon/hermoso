@@ -40,12 +40,15 @@ func (s Service) AmendVerification(
 	data []byte,
 	assets map[string][]byte,
 ) (domain.Run, bool, error) {
-	var contract domain.FeatureVerificationContract
-	if err := decodeContract(contracts.FeatureVerificationContract, data, execution, &contract); err != nil {
-		return domain.Run{}, false, err
-	}
 	current, err := s.Store.Run(ctx, execution)
 	if err != nil {
+		return domain.Run{}, false, err
+	}
+	if current.IsProgram() {
+		return domain.Run{}, false, errors.New("verification amendment is not supported for a program run")
+	}
+	var contract domain.FeatureVerificationContract
+	if err := decodeContract(contracts.FeatureVerificationContract, data, execution, &contract); err != nil {
 		return domain.Run{}, false, err
 	}
 	if !isAmendable(current) {

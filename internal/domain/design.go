@@ -15,6 +15,7 @@ const (
 
 type FeatureIdentity struct {
 	ID               string         `json:"id"`
+	Kind             FeatureKind    `json:"kind,omitempty"`
 	Title            string         `json:"title"`
 	Objective        string         `json:"objective"`
 	TargetRepository TargetIdentity `json:"target_repository"`
@@ -97,6 +98,9 @@ func (d FeatureDesign) Validate() error {
 	validateID("feature.id", d.Feature.ID, &errs)
 	if d.Feature.ID != d.Context.FeatureID {
 		errs.add("feature.id", "must match context.feature_id")
+	}
+	if !d.Feature.Kind.Valid() {
+		errs.add("feature.kind", "must be atomic or program")
 	}
 	validateRequired("feature.title", d.Feature.Title, &errs)
 	validateRequired("feature.objective", d.Feature.Objective, &errs)
