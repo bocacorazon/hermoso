@@ -16,6 +16,7 @@ import (
 	"github.com/bocacorazon/hermoso/internal/dispatch"
 	"github.com/bocacorazon/hermoso/internal/domain"
 	"github.com/bocacorazon/hermoso/internal/model"
+	"github.com/bocacorazon/hermoso/internal/program"
 	"github.com/bocacorazon/hermoso/internal/repository"
 	"github.com/bocacorazon/hermoso/internal/state"
 	"github.com/bocacorazon/hermoso/internal/verification"
@@ -57,6 +58,18 @@ func (s Service) PutDesign(ctx context.Context, execution domain.ContextRef, dat
 	if !design.Context.Equal(execution) {
 		return domain.Run{}, false, errors.New("feature design context does not match command context")
 	}
+	current, err := s.Store.Run(ctx, execution)
+	if err != nil {
+		return domain.Run{}, false, err
+	}
+	if current.Kind == domain.FeatureKindProgram {
+		// Program runs carry no verification-contract ceremony: the program
+		// plan at docs/features/<slug>/plan/plan.json is the verified
+		// artifact. Validate it natively so a design put cannot precede it.
+		if _, err := program.LoadPlan(execution.Repository.Repository, execution.FeatureID, execution.ProjectID); err != nil {
+			return domain.Run{}, false, fmt.Errorf("program design requires a valid plan: %w", err)
+		}
+	}
 	snapshot, err := s.Store.ModelSnapshot(ctx, design.BaseModel.SnapshotID)
 	if err != nil {
 		return domain.Run{}, false, fmt.Errorf("load feature design repository model: %w", err)
@@ -92,6 +105,15 @@ func (s Service) PutDesign(ctx context.Context, execution domain.ContextRef, dat
 			packageRevision = run.Design.Revision + 1
 		}
 		run.Design = &domain.DesignState{Revision: packageRevision, Feature: design, FeatureHash: hash}
+		if run.Kind == domain.FeatureKindProgram {
+			// Synthesize the package hash: a program package carries no
+			// verification contract, so both contract hashes are empty.
+			packageHash, err := domain.DesignPackageHash(packageRevision, hash, "", "", design.BaseModel)
+			if err != nil {
+				return err
+			}
+			run.Design.PackageHash = packageHash
+		}
 		run.ConstructionRounds = nil
 		run.Phase = domain.PhaseDesign
 		run.Status = domain.StatusAwaitingApproval
@@ -207,12 +229,30 @@ func (s Service) PutVerificationContract(
 }
 
 func (s Service) ApproveDesign(ctx context.Context, execution domain.ContextRef, revision uint64, hash, actor, comment string) (domain.Run, bool, error) {
+	current, err := s.Store.Run(ctx, execution)
+	if err != nil {
+		return domain.Run{}, false, err
+	}
+	if current.Kind == domain.FeatureKindProgram && current.Design != nil {
+		// Revalidate the program plan natively at approval time — it is the
+		// verified artifact for program runs, so approval must not succeed
+		// against a plan that has since become invalid or gone missing.
+		if _, err := program.LoadPlan(execution.Repository.Repository, execution.FeatureID, execution.ProjectID); err != nil {
+			return domain.Run{}, false, fmt.Errorf("program design approval requires a valid plan: %w", err)
+		}
+	}
 	changed := false
 	run, err := s.Store.UpdateRun(ctx, execution, func(run *domain.Run) error {
 		if run.Design == nil {
 			return errors.New("no persisted feature design")
 		}
-		if run.Design.Verification == nil || run.Design.PackageHash == "" {
+		if run.Kind == domain.FeatureKindProgram {
+			// Program runs carry no verification contract; the package hash
+			// was synthesized by design put (issue #20).
+			if run.Design.PackageHash == "" {
+				return errors.New("program design package has no package hash; re-run design put with an incremented revision")
+			}
+		} else if run.Design.Verification == nil || run.Design.PackageHash == "" {
 			return errors.New("design package is incomplete without a verification contract")
 		}
 		if run.Design.Revision != revision || run.Design.PackageHash != hash {
@@ -1162,6 +1202,28 @@ func (s Service) Release(
 		})
 		return run, result, mergeErr
 	}
+
+	// Commit the feature's docs/features/<id> artifacts so the human-readable
+	// design/plan/result trail lands on the default branch with the code
+	// (issue #17). Missing directory or nothing-to-commit is not an error.
+	docsCommit, _, docsErr := s.Manager.CommitFeatureDocs(ctx, run.Context.FeatureID)
+	if docsErr != nil {
+		// Transition: Release/InProgress → Release/Blocked (same recovery path
+		// as a merge failure: the code is already merged; remediate and retry
+		// the release to re-attempt the docs commit).
+		run, _ = s.Store.UpdateRun(ctx, execution, func(r *domain.Run) error {
+			if r.Phase != domain.PhaseRelease || r.Status != domain.StatusInProgress {
+				return nil
+			}
+			r.Phase = domain.PhaseRelease
+			r.Status = domain.StatusBlocked
+			r.Revision++
+			r.UpdatedAt = s.Now().UTC()
+			return nil
+		})
+		return run, result, fmt.Errorf("feature merged but committing feature docs failed: %w", docsErr)
+	}
+	result.DocsCommit = docsCommit
 
 	// Transition: Release/InProgress → Release/Released
 	run, err = s.Store.UpdateRun(ctx, execution, func(r *domain.Run) error {

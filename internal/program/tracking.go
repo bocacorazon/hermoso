@@ -249,14 +249,6 @@ func Reconcile(plan Plan, runs []domain.Run, allPlans []Plan) []Drift {
 				hasActive = true
 			}
 		}
-		if hasReleased {
-			for _, r := range featRuns {
-				if r.Status != domain.StatusReleased && r.Status != domain.StatusCancelled {
-					// If there's both a released run and another run, released takes precedence as evidence for done
-				}
-			}
-		}
-
 		// Derived status from runs:
 		// released run -> done
 		// active run -> in_progress
@@ -268,8 +260,9 @@ func Reconcile(plan Plan, runs []domain.Run, allPlans []Plan) []Drift {
 			derived = StatusInProgress
 		}
 
-		// 1. run-exists: plan status == ready, but an active or released run exists
-		if inc.Status == StatusReady && (hasReleased || hasActive) {
+		// 1. run-exists: plan status == ready or todo (queued), but an active or
+		// released run exists — the increment has started but the plan lags behind.
+		if (inc.Status == StatusReady || inc.Status == StatusTodo) && (hasReleased || hasActive) {
 			drifts = append(drifts, Drift{
 				IncrementID:    inc.ID,
 				FeatureID:      inc.FeatureID,
@@ -288,11 +281,10 @@ func Reconcile(plan Plan, runs []domain.Run, allPlans []Plan) []Drift {
 			})
 		}
 
-		// 3. stale-in-progress: plan status == in_progress, but no active run (and not cancelled-only; wait: if released or no run)
-		// Wait: what if run is cancelled? If run is cancelled and no active/released run, is it cancelled-run or stale-in-progress?
-		// Let's check design: "An increment's run is cancelled -> the increment keeps its declared status; sync flags it for a human decision (set-status deferred or a plan edit)."
-		// So if hasCancelled && !hasActive && !hasReleased, it is flagged as cancelled-run (and NOT stale-in-progress, so sync doesn't overwrite its declared status!).
-		// Wait: what if inc.Status == StatusInProgress and hasReleased? Then derived is done! Wait: what drift kind or sync change is that?
+		// 3. stale-in-progress: plan status == in_progress, but no active run.
+		// Cancelled-only increments are excluded: they surface as cancelled-run
+		// drift for a human decision instead, so sync never overwrites the
+		// declared status of a cancelled increment.
 		if inc.Status == StatusInProgress && !hasActive && !hasCancelled {
 			drifts = append(drifts, Drift{
 				IncrementID:    inc.ID,
@@ -302,24 +294,19 @@ func Reconcile(plan Plan, runs []domain.Run, allPlans []Plan) []Drift {
 			})
 		}
 
-		// 4. deps-unmet: plan status == ready, but depends_on not all done
-		if inc.Status == StatusReady {
-			unmet := false
-			for _, depID := range inc.DependsOn {
-				dep, ok := incByID[depID]
-				if !ok || dep.Status != StatusDone {
-					unmet = true
-					break
-				}
-			}
-			if unmet {
-				drifts = append(drifts, Drift{
-					IncrementID:    inc.ID,
-					FeatureID:      inc.FeatureID,
-					Kind:           DriftDepsUnmet,
-					ProposedStatus: "",
-				})
-			}
+		// 4. deps-unmet: plan status == ready, but depends_on not all done. A
+		// deferred dependency counts as satisfied — an explicit human waiver,
+		// consistent with NextIncrement. Increments with run evidence are
+		// skipped: run-exists / stale-in-progress already describe the mismatch.
+		// The proposal demotes the increment to todo (queued) rather than
+		// leaving the unstartable ready state in place.
+		if inc.Status == StatusReady && !hasReleased && !hasActive && !depsCleared(incByID, inc) {
+			drifts = append(drifts, Drift{
+				IncrementID:    inc.ID,
+				FeatureID:      inc.FeatureID,
+				Kind:           DriftDepsUnmet,
+				ProposedStatus: string(StatusTodo),
+			})
 		}
 
 		// 5. cancelled-run: increment's run is cancelled (and no active/released run)
@@ -375,11 +362,25 @@ func Reconcile(plan Plan, runs []domain.Run, allPlans []Plan) []Drift {
 	return drifts
 }
 
+// depsCleared reports whether every depends_on entry of inc refers to a known
+// increment whose status is done or deferred. Deferred is an explicit human
+// waiver and counts as satisfied, consistent with NextIncrement. Unknown
+// dependency IDs count as unmet.
+func depsCleared(incByID map[string]Increment, inc Increment) bool {
+	for _, depID := range inc.DependsOn {
+		dep, ok := incByID[depID]
+		if !ok || (dep.Status != StatusDone && dep.Status != StatusDeferred) {
+			return false
+		}
+	}
+	return true
+}
+
 // SetStatus updates a single increment's status in docs/features/<slug>/plan/plan.json.
 // Validates the plan and the target increment/status BEFORE mutating the file.
 func SetStatus(repoRoot, slug, expectedProjectID, incrementID string, status IncrementStatus) (StatusChange, error) {
 	if !status.Valid() {
-		return StatusChange{}, fmt.Errorf("invalid status %q: must be ready, in_progress, blocked, done, or deferred", status)
+		return StatusChange{}, fmt.Errorf("invalid status %q: must be todo, ready, in_progress, blocked, done, or deferred", status)
 	}
 	plan, err := LoadPlan(repoRoot, slug, expectedProjectID)
 	if err != nil {
@@ -430,6 +431,11 @@ func Sync(repoRoot, slug, expectedProjectID string, runs []domain.Run, apply boo
 		runsByFeature[r.Context.FeatureID] = append(runsByFeature[r.Context.FeatureID], r)
 	}
 
+	incByID := make(map[string]Increment, len(plan.Increments))
+	for _, inc := range plan.Increments {
+		incByID[inc.ID] = inc
+	}
+
 	changes := []StatusChange{}
 	for i := range plan.Increments {
 		inc := &plan.Increments[i]
@@ -446,6 +452,16 @@ func Sync(repoRoot, slug, expectedProjectID string, runs []domain.Run, apply boo
 				}
 			}
 		}
+		if !hasProposal && inc.Status == StatusTodo && len(runsByFeature[inc.FeatureID]) == 0 {
+			// Queued increment with cleared dependencies and no run history:
+			// promote to ready so `program next` can start it. The dependency
+			// map is updated as statuses mutate in this pass, so a released
+			// dependency cascades to the next queued increment in one sync.
+			if depsCleared(incByID, *inc) {
+				target = StatusReady
+				hasProposal = true
+			}
+		}
 		if hasProposal && target != inc.Status {
 			changes = append(changes, StatusChange{
 				IncrementID: inc.ID,
@@ -453,6 +469,7 @@ func Sync(repoRoot, slug, expectedProjectID string, runs []domain.Run, apply boo
 				To:          target,
 			})
 			inc.Status = target
+			incByID[inc.ID] = *inc
 		}
 		// Also populate RunID / ReleaseCommit from latest matching run if applying
 		if featRuns := runsByFeature[inc.FeatureID]; len(featRuns) > 0 {

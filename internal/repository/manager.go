@@ -63,10 +63,11 @@ type IntegrationNode struct {
 }
 
 type IntegrationResult struct {
-	Nodes  []IntegrationNode `json:"nodes"`
-	Merge  *MergeState       `json:"merge,omitempty"`
-	Block  *BlockState       `json:"block,omitempty"`
-	Checks []CheckResult     `json:"checks,omitempty"`
+	Nodes      []IntegrationNode `json:"nodes"`
+	Merge      *MergeState       `json:"merge,omitempty"`
+	Block      *BlockState       `json:"block,omitempty"`
+	Checks     []CheckResult     `json:"checks,omitempty"`
+	DocsCommit string            `json:"docs_commit,omitempty"`
 }
 
 type BlockState struct {
@@ -881,6 +882,40 @@ func (m *Manager) MergeToDefault(ctx context.Context, feature Worktree, defaultB
 		return "", fmt.Errorf("merge %s into %s: %w", feature.Branch, defaultBranch, err)
 	}
 	return git(m.root, "rev-parse", "HEAD")
+}
+
+// CommitFeatureDocs stages and commits docs/features/<featureID> in the root
+// working tree (on the default branch, after the feature merge). `hermoso start`
+// creates the feature's docs directory untracked in the main checkout, so
+// without this the design/plan/result artifacts never reach the default branch.
+// Returns the new HEAD commit and whether a commit was created. A missing
+// directory or nothing-to-commit is not an error.
+func (m *Manager) CommitFeatureDocs(ctx context.Context, featureID string) (string, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return "", false, err
+	}
+	if featureID == "" {
+		return "", false, errors.New("feature ID is required")
+	}
+	rel := filepath.Join("docs", "features", featureID)
+	if info, err := os.Stat(filepath.Join(m.root, rel)); err != nil || !info.IsDir() {
+		return "", false, nil
+	}
+	if _, err := git(m.root, "add", "-A", "--", rel); err != nil {
+		return "", false, fmt.Errorf("stage feature docs %s: %w", rel, err)
+	}
+	// git diff --cached --quiet exits 0 when the index matches HEAD.
+	if gitSuccess(m.root, "diff", "--cached", "--quiet", "--", rel) {
+		return "", false, nil
+	}
+	if _, err := git(m.root, "commit", "-m", "docs(features): artifacts for "+featureID, "--", rel); err != nil {
+		return "", false, fmt.Errorf("commit feature docs %s: %w", rel, err)
+	}
+	head, err := git(m.root, "rev-parse", "HEAD")
+	if err != nil {
+		return "", false, err
+	}
+	return head, true, nil
 }
 
 func runChecks(ctx context.Context, path string, checks []string) ([]CheckResult, error) {

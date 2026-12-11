@@ -245,7 +245,7 @@ func TestReconcileDriftCases(t *testing.T) {
 			IncrementID:    "inc-06",
 			FeatureID:      "feat-deps-unmet",
 			Kind:           DriftDepsUnmet,
-			ProposedStatus: "",
+			ProposedStatus: string(StatusTodo),
 		},
 		"inc-07:cancelled-run": {
 			IncrementID:    "inc-07",
@@ -370,5 +370,231 @@ func TestSetIncrementStatusAndSync(t *testing.T) {
 	}
 	if reloaded.Increments[0].Status != StatusDone || reloaded.Increments[1].Status != StatusReady {
 		t.Errorf("reloaded statuses = %q, %q; want done, ready", reloaded.Increments[0].Status, reloaded.Increments[1].Status)
+	}
+}
+
+func TestNextIncrementDeferredDependencyWaived(t *testing.T) {
+	t.Parallel()
+
+	// deferred is an explicit human waiver: an increment depending on a
+	// deferred one is startable; a queued todo increment is not.
+	plan := Plan{
+		SchemaVersion: SchemaVersion,
+		ProjectID:     "project-1",
+		FeatureID:     "prog-waiver",
+		Increments: []Increment{
+			{ID: "inc-01", FeatureID: "feat-01", Title: "One", Status: StatusDeferred},
+			{ID: "inc-02", FeatureID: "feat-02", Title: "Two", Status: StatusReady, DependsOn: []string{"inc-01"}},
+			{ID: "inc-03", FeatureID: "feat-03", Title: "Three", Status: StatusTodo, DependsOn: []string{"inc-01"}},
+		},
+	}
+	got, err := NextIncrement(plan, "/repo")
+	if err != nil {
+		t.Fatalf("NextIncrement: %v", err)
+	}
+	if got == nil || got.FeatureID != "feat-02" {
+		t.Fatalf("NextIncrement = %#v, want inc-02 (deferred dep waived, todo not startable)", got)
+	}
+}
+
+func TestReconcileTodoQueue(t *testing.T) {
+	t.Parallel()
+
+	// A sequential chain with downstream increments queued as todo: todo with
+	// unsatisfied dependencies is not drift — it is the queue.
+	plan := Plan{
+		SchemaVersion: SchemaVersion,
+		ProjectID:     "project-1",
+		FeatureID:     "prog-todo",
+		Increments: []Increment{
+			{ID: "inc-01", FeatureID: "feat-01", Title: "One", Status: StatusDone, ReleaseCommit: strings.Repeat("a", 40)},
+			{ID: "inc-02", FeatureID: "feat-02", Title: "Two", Status: StatusReady, DependsOn: []string{"inc-01"}},
+			{ID: "inc-03", FeatureID: "feat-03", Title: "Three", Status: StatusTodo, DependsOn: []string{"inc-02"}},
+			{ID: "inc-04", FeatureID: "feat-04", Title: "Four", Status: StatusTodo, DependsOn: []string{"inc-03"}},
+		},
+	}
+	if drifts := Reconcile(plan, nil, nil); len(drifts) != 0 {
+		t.Errorf("Reconcile(queued todo chain) = %#v, want no drift", drifts)
+	}
+}
+
+func TestReconcileTodoWithRun(t *testing.T) {
+	t.Parallel()
+
+	// A todo increment with an active run has started but the plan lags:
+	// run-exists drift surfaces it instead of silently leaving it todo.
+	plan := Plan{
+		SchemaVersion: SchemaVersion,
+		ProjectID:     "project-1",
+		FeatureID:     "prog-todo-run",
+		Increments: []Increment{
+			{ID: "inc-01", FeatureID: "feat-01", Title: "One", Status: StatusTodo},
+		},
+	}
+	runs := []domain.Run{{
+		Context: domain.ContextRef{
+			SchemaVersion: domain.ContextSchemaVersion,
+			ProjectID:     "project-1",
+			FeatureID:     "feat-01",
+			RunID:         "run-01",
+		},
+		Kind:   domain.FeatureKindAtomic,
+		Status: domain.StatusInProgress,
+	}}
+	drifts := Reconcile(plan, runs, nil)
+	if len(drifts) != 1 {
+		t.Fatalf("Reconcile = %#v, want exactly 1 drift", drifts)
+	}
+	if drifts[0].Kind != DriftRunExists || drifts[0].ProposedStatus != string(StatusInProgress) {
+		t.Errorf("drift = %#v, want run-exists proposing in_progress", drifts[0])
+	}
+}
+
+func TestReconcileDeferredDependencySatisfied(t *testing.T) {
+	t.Parallel()
+
+	// deferred counts as an explicit human waiver: a ready increment whose
+	// dependency is deferred is startable and must not surface as deps-unmet.
+	plan := Plan{
+		SchemaVersion: SchemaVersion,
+		ProjectID:     "project-1",
+		FeatureID:     "prog-deferred",
+		Increments: []Increment{
+			{ID: "inc-01", FeatureID: "feat-01", Title: "One", Status: StatusDeferred},
+			{ID: "inc-02", FeatureID: "feat-02", Title: "Two", Status: StatusReady, DependsOn: []string{"inc-01"}},
+		},
+	}
+	if drifts := Reconcile(plan, nil, nil); len(drifts) != 0 {
+		t.Errorf("Reconcile(deferred dep) = %#v, want no drift", drifts)
+	}
+}
+
+func TestSyncRepairsLegacyReadyChain(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	plan := Plan{
+		SchemaVersion: SchemaVersion,
+		ProjectID:     "project-1",
+		FeatureID:     "prog-chain",
+		Increments: []Increment{
+			{ID: "inc-01", FeatureID: "feat-01", Title: "One", Status: StatusReady},
+			{ID: "inc-02", FeatureID: "feat-02", Title: "Two", Status: StatusReady, DependsOn: []string{"inc-01"}},
+			{ID: "inc-03", FeatureID: "feat-03", Title: "Three", Status: StatusReady, DependsOn: []string{"inc-02"}},
+		},
+	}
+	if err := SavePlan(dir, "prog-chain", plan); err != nil {
+		t.Fatal(err)
+	}
+
+	// No runs released yet: inc-02 and inc-03 are not startable, so sync
+	// demotes them to todo (the pre-todo plan shape was all-ready).
+	dry, err := Sync(dir, "prog-chain", "project-1", nil, false)
+	if err != nil {
+		t.Fatalf("Sync dry-run: %v", err)
+	}
+	if len(dry.Changes) != 2 {
+		t.Fatalf("dry-run changes = %#v, want 2 (inc-02, inc-03 demoted to todo)", dry.Changes)
+	}
+
+	applied, err := Sync(dir, "prog-chain", "project-1", nil, true)
+	if err != nil {
+		t.Fatalf("Sync apply: %v", err)
+	}
+	if !applied.Applied {
+		t.Fatal("Sync apply Applied = false")
+	}
+	reloaded, err := LoadPlan(dir, "prog-chain", "project-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.Increments[0].Status != StatusReady ||
+		reloaded.Increments[1].Status != StatusTodo ||
+		reloaded.Increments[2].Status != StatusTodo {
+		t.Errorf("statuses = %q %q %q; want ready todo todo",
+			reloaded.Increments[0].Status, reloaded.Increments[1].Status, reloaded.Increments[2].Status)
+	}
+
+	// A second sync is clean: the repaired queue is stable.
+	again, err := Sync(dir, "prog-chain", "project-1", nil, false)
+	if err != nil {
+		t.Fatalf("second Sync: %v", err)
+	}
+	if len(again.Changes) != 0 {
+		t.Errorf("second sync changes = %#v, want none", again.Changes)
+	}
+}
+
+func TestSyncPromotesTodoWhenDepsCleared(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	plan := Plan{
+		SchemaVersion: SchemaVersion,
+		ProjectID:     "project-1",
+		FeatureID:     "prog-cascade",
+		Increments: []Increment{
+			{ID: "inc-01", FeatureID: "alpha", Title: "Alpha", Status: StatusInProgress},
+			{ID: "inc-02", FeatureID: "beta", Title: "Beta", Status: StatusTodo, DependsOn: []string{"inc-01"}},
+			{ID: "inc-03", FeatureID: "gamma", Title: "Gamma", Status: StatusTodo, DependsOn: []string{"inc-02"}},
+		},
+	}
+	if err := SavePlan(dir, "prog-cascade", plan); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)
+	runs := []domain.Run{{
+		SchemaVersion: domain.SchemaVersion,
+		Context: domain.ContextRef{
+			SchemaVersion: domain.ContextSchemaVersion,
+			ProjectID:     "project-1",
+			FeatureID:     "alpha",
+			RunID:         "run-alpha",
+		},
+		Kind:          domain.FeatureKindAtomic,
+		Phase:         domain.PhaseRelease,
+		Status:        domain.StatusReleased,
+		Revision:      1,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+		ReleaseCommit: "0123456789abcdef0123456789abcdef01234567",
+	}}
+
+	// One pass cascades: alpha's released run marks inc-01 done, which clears
+	// inc-02's dependency and promotes it to ready. inc-03 stays queued
+	// because inc-02 is only ready, not done.
+	dry, err := Sync(dir, "prog-cascade", "project-1", runs, false)
+	if err != nil {
+		t.Fatalf("Sync dry-run: %v", err)
+	}
+	if len(dry.Changes) != 2 {
+		t.Fatalf("dry-run changes = %#v, want 2 (inc-01 done, inc-02 ready)", dry.Changes)
+	}
+
+	applied, err := Sync(dir, "prog-cascade", "project-1", runs, true)
+	if err != nil {
+		t.Fatalf("Sync apply: %v", err)
+	}
+	if !applied.Applied {
+		t.Fatal("Sync apply Applied = false")
+	}
+	reloaded, err := LoadPlan(dir, "prog-cascade", "project-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.Increments[0].Status != StatusDone ||
+		reloaded.Increments[1].Status != StatusReady ||
+		reloaded.Increments[2].Status != StatusTodo {
+		t.Errorf("statuses = %q %q %q; want done ready todo",
+			reloaded.Increments[0].Status, reloaded.Increments[1].Status, reloaded.Increments[2].Status)
+	}
+
+	// A second sync is clean: the cascade settled.
+	again, err := Sync(dir, "prog-cascade", "project-1", runs, false)
+	if err != nil {
+		t.Fatalf("second Sync: %v", err)
+	}
+	if len(again.Changes) != 0 {
+		t.Errorf("second sync changes = %#v, want none", again.Changes)
 	}
 }

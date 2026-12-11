@@ -16,7 +16,8 @@ type CompleteResult struct {
 
 // UnreleasedIncrements returns the feature_id of each increment in plan that does
 // not have a released run (non-empty release_commit) in runs or on the increment itself,
-// preserving declaration order.
+// preserving declaration order. Deferred increments are waived: an explicit human
+// decision to keep the increment out of this program's completion.
 func UnreleasedIncrements(plan Plan, runs []domain.Run) []string {
 	releasedFeatures := make(map[string]bool)
 	for _, r := range runs {
@@ -30,6 +31,9 @@ func UnreleasedIncrements(plan Plan, runs []domain.Run) []string {
 
 	var unreleased []string
 	for _, inc := range plan.Increments {
+		if inc.Status == StatusDeferred {
+			continue
+		}
 		if inc.ReleaseCommit != "" || releasedFeatures[inc.FeatureID] {
 			continue
 		}

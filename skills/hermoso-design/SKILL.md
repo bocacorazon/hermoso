@@ -258,7 +258,7 @@ Use the `clarify` tool with two choices:
 ### Bounded Step 5: Author Lightweight Contracts
 
 After approval, author the feature-design JSON. The JSON is the
-machine-validated truth. For `complexity: small` (bounded) features the
+machine-validated truth. For `complexity: small` (bounded) atomic features the
 verification contract is no longer hand-authored: skip the separate
 verification-contract authoring sub-phase entirely. Instead, produce the BDD
 Gherkin artifacts and a work graph whose work items carry `validation_commands`
@@ -268,6 +268,14 @@ covering every acceptance criterion, then persist the contract with the
 ```sh
 hermoso verification put <project-id> <feature-id> <run-id> <repository> --derive <work-graph> --json
 ```
+
+**Exception for `feature.kind == "program"`:** program runs have no construction
+phase, work graph, or verification contract — the program plan at
+`docs/features/<slug>/plan/plan.json` is the validated artifact. Skip
+`--derive`, BDD Gherkin, and `verification put` entirely: `design put` and
+`approve design` validate the plan natively and synthesize the design package
+hash over the feature design alone, then `approve design` transitions the run
+directly to `tracking/in_progress`.
 
 With `--derive`, Hermoso reads the work graph, emits one deterministic
 `exit_code` (expected `0`) judgment per work item's `validation_commands`,

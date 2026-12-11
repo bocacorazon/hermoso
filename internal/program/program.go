@@ -24,6 +24,7 @@ type (
 )
 
 const (
+	StatusTodo       = domain.IncrementTodo
 	StatusReady      = domain.IncrementReady
 	StatusInProgress = domain.IncrementInProgress
 	StatusBlocked    = domain.IncrementBlocked

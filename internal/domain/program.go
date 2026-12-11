@@ -39,6 +39,7 @@ func ParseFeatureKind(value string) (FeatureKind, error) {
 type IncrementStatus string
 
 const (
+	IncrementTodo       IncrementStatus = "todo"
 	IncrementReady      IncrementStatus = "ready"
 	IncrementInProgress IncrementStatus = "in_progress"
 	IncrementBlocked    IncrementStatus = "blocked"
@@ -48,7 +49,7 @@ const (
 
 func (s IncrementStatus) Valid() bool {
 	switch s {
-	case IncrementReady, IncrementInProgress, IncrementBlocked, IncrementDone, IncrementDeferred:
+	case IncrementTodo, IncrementReady, IncrementInProgress, IncrementBlocked, IncrementDone, IncrementDeferred:
 		return true
 	default:
 		return false
@@ -137,7 +138,7 @@ func (p ProgramPlan) validate(expectedSlug, expectedProjectID string, errs *Vali
 		}
 		validateRequired(path+".title", inc.Title, errs)
 		if !inc.Status.Valid() {
-			errs.add(path+".status", fmt.Sprintf("invalid status %q: must be ready, in_progress, blocked, done, or deferred", inc.Status))
+			errs.add(path+".status", fmt.Sprintf("invalid status %q: must be todo, ready, in_progress, blocked, done, or deferred", inc.Status))
 		}
 		for j, src := range inc.Sources {
 			srcPath := fmt.Sprintf("%s.sources[%d]", path, j)

@@ -179,7 +179,13 @@ func (r Run) Validate() error {
 			errs.add("design.feature_hash", "must use sha256:<64 lowercase hex characters>")
 		}
 		if r.Design.Verification == nil {
-			if r.Design.VerificationHash != "" || r.Design.ArtifactRootHash != "" ||
+			if r.IsProgram() {
+				// Program runs intentionally carry no verification contract:
+				// the program plan at docs/features/<slug>/plan/plan.json is
+				// the verified artifact, and design put synthesizes the
+				// package hash over the feature design alone.
+				validateProgramDesignPackage(r, &errs)
+			} else if r.Design.VerificationHash != "" || r.Design.ArtifactRootHash != "" ||
 				r.Design.PackageHash != "" || r.Design.Approval != nil {
 				errs.add("design", "incomplete design package must not contain verification hashes or approval")
 			}
@@ -485,6 +491,38 @@ func (r Run) Validate() error {
 
 func (p Phase) valid() bool {
 	return p == PhaseDesign || p == PhaseTracking || p == PhaseConstruction || p == PhaseVerification || p == PhaseRelease
+}
+
+// validateProgramDesignPackage validates the design package of a program run,
+// which carries no verification contract. An empty package hash is tolerated
+// as legacy incomplete state — approval rejects it with an actionable message
+// — but a present hash must match the content synthesized by design put.
+func validateProgramDesignPackage(r Run, errs *ValidationErrors) {
+	if r.Design.VerificationHash != "" || r.Design.ArtifactRootHash != "" {
+		errs.add("design", "program design package must not contain verification hashes")
+	}
+	if r.Design.PackageHash != "" {
+		if !hashPattern.MatchString(r.Design.PackageHash) {
+			errs.add("design.package_hash", "must use sha256:<64 lowercase hex characters>")
+		} else {
+			expected, err := DesignPackageHash(
+				r.Design.Revision, r.Design.FeatureHash, "", "", r.Design.Feature.BaseModel,
+			)
+			if err != nil {
+				errs.add("design.package_hash", err.Error())
+			} else if r.Design.PackageHash != expected {
+				errs.add("design.package_hash", "does not match design package content")
+			}
+		}
+	}
+	if r.Design.Approval != nil {
+		if err := r.Design.Approval.ValidatePackage(PhaseDesign, r.Design.Revision, r.Design.PackageHash); err != nil {
+			errs.add("design.approval", err.Error())
+		}
+		if !r.Design.Approval.Context.Equal(r.Context) {
+			errs.add("design.approval.context", "must match run context")
+		}
+	}
 }
 
 func statusAllowed(phase Phase, status RunStatus) bool {

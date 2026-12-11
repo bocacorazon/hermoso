@@ -16,6 +16,7 @@ import (
 	"github.com/bocacorazon/hermoso/internal/digest"
 	"github.com/bocacorazon/hermoso/internal/dispatch"
 	"github.com/bocacorazon/hermoso/internal/domain"
+	"github.com/bocacorazon/hermoso/internal/program"
 	"github.com/bocacorazon/hermoso/internal/repository"
 	"github.com/bocacorazon/hermoso/internal/state"
 	"github.com/bocacorazon/hermoso/internal/testutil"
@@ -1394,6 +1395,56 @@ func TestReleaseMergesFeatureToDefaultBranch(t *testing.T) {
 	}
 }
 
+func TestReleaseCommitsFeatureDocs(t *testing.T) {
+	t.Parallel()
+	repo, service, execution, profile := setupVerificationRun(t, "release-docs", false)
+	// `hermoso start` leaves the feature's docs untracked in the root
+	// checkout; release must commit them to the default branch with the code
+	// (issue #17).
+	repo.Write("docs/features/release-docs/design/design.md", "# Design\n")
+	repo.Write("docs/features/release-docs/plan/plan.json", "{}\n")
+	run := completeVerificationCandidate(t, service, execution, profile)
+
+	run, report, err := service.RunVerification(context.Background(), execution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Verdict == domain.VerificationPending {
+		run, report, err = service.PutSurfaceResolutions(context.Background(), execution, []domain.SurfaceResolution{
+			{SurfaceID: "surface-feature", Status: "resolved", Summary: "resolved by test"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if report.Verdict != domain.VerificationPass || run.Status != domain.StatusAwaitingRelease {
+		t.Fatalf("verification: verdict=%s status=%s", report.Verdict, run.Status)
+	}
+
+	run, result, err := service.Release(context.Background(), execution, nil)
+	if err != nil {
+		t.Fatalf("release: err=%v result=%#v", err, result)
+	}
+	if result.DocsCommit == "" {
+		t.Fatal("release did not produce a docs commit")
+	}
+	if !gitAncestor(repo, run.ReleaseCommit, result.DocsCommit) {
+		t.Fatalf("docs commit %s does not descend from release commit %s", result.DocsCommit, run.ReleaseCommit)
+	}
+	if head := repo.Git("rev-parse", "HEAD"); head != result.DocsCommit {
+		t.Fatalf("root HEAD=%s, want docs commit %s", head, result.DocsCommit)
+	}
+	tracked := repo.Git("ls-tree", "-r", "--name-only", "HEAD", "--", "docs/features/release-docs")
+	for _, want := range []string{"docs/features/release-docs/design/design.md", "docs/features/release-docs/plan/plan.json"} {
+		if !strings.Contains(tracked, want) {
+			t.Fatalf("default branch HEAD is missing %s; ls-tree:\n%s", want, tracked)
+		}
+	}
+	if status := repo.Git("status", "--porcelain", "--", "docs/features/release-docs"); status != "" {
+		t.Fatalf("feature docs still dirty after release:\n%s", status)
+	}
+}
+
 func TestBeginDesignTransitionsPendingToInProgress(t *testing.T) {
 	t.Parallel()
 	_, service, execution, _ := setup(t, "feature-begin")
@@ -1521,12 +1572,31 @@ func TestApproveDesignTransitionsProgramRunToTrackingInProgress(t *testing.T) {
 	}
 	service := Service{Store: store, Manager: manager, Now: func() time.Time { return testTime.Add(time.Minute) }}
 
+	// Program runs carry no verification contract: the plan at
+	// docs/features/<slug>/plan/plan.json is the verified artifact.
+	plan := program.Plan{
+		SchemaVersion: program.SchemaVersion,
+		ProjectID:     progRun.Context.ProjectID,
+		FeatureID:     "my-program",
+		Increments: []program.Increment{
+			{ID: "inc-01", FeatureID: "feat-one", Title: "One", Status: program.StatusReady},
+		},
+	}
+	if err := program.SavePlan(repo.Root, "my-program", plan); err != nil {
+		t.Fatal(err)
+	}
+
 	design := testDesign(t, progRun.Context, 1, "Program objective")
 	run, changed, err := service.PutDesign(context.Background(), progRun.Context, encode(t, design))
 	if err != nil || !changed {
 		t.Fatalf("put design: changed=%v err=%v", changed, err)
 	}
-	run = putVerificationPackage(t, service, progRun.Context, run)
+	if run.Design.PackageHash == "" {
+		t.Fatal("program design put must synthesize a package hash without a verification contract")
+	}
+	if run.Design.Verification != nil {
+		t.Fatal("program design put must not carry a verification contract")
+	}
 
 	approved, changed, err := service.ApproveDesign(
 		context.Background(), progRun.Context, run.Design.Revision, run.Design.PackageHash, "developer", "approved program",
@@ -1563,5 +1633,93 @@ func TestApproveDesignTransitionsProgramRunToTrackingInProgress(t *testing.T) {
 	}
 	if approvedAtomic.Phase != domain.PhaseConstruction || approvedAtomic.Status != domain.StatusPending {
 		t.Errorf("approved atomic phase/status = %s/%s, want construction/pending", approvedAtomic.Phase, approvedAtomic.Status)
+	}
+}
+
+func setupProgramRun(t *testing.T, featureID string) (*testutil.Repository, Service, domain.ContextRef) {
+	t.Helper()
+	repo := testutil.NewRepository(t)
+	if _, _, err := state.Initialize(context.Background(), repo.Root, testTime); err != nil {
+		t.Fatal(err)
+	}
+	store, _, err := state.Load(context.Background(), repo.Root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	progRun, err := store.StartRunWithOptions(context.Background(), featureID, "", domain.FeatureKindProgram, testTime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.PutModelSnapshot(context.Background(), testutil.ModelSnapshot(t, progRun.Context)); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := repository.NewManager(repo.Root, filepath.Join(repo.Root, ".hermoso", "worktrees"), "hermoso")
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := Service{Store: store, Manager: manager, Now: func() time.Time { return testTime.Add(time.Minute) }}
+	return repo, service, progRun.Context
+}
+
+func saveProgramPlan(t *testing.T, repoRoot, featureID, projectID string) {
+	t.Helper()
+	plan := program.Plan{
+		SchemaVersion: program.SchemaVersion,
+		ProjectID:     projectID,
+		FeatureID:     featureID,
+		Increments: []program.Increment{
+			{ID: "inc-01", FeatureID: "feat-one", Title: "One", Status: program.StatusReady},
+		},
+	}
+	if err := program.SavePlan(repoRoot, featureID, plan); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPutDesignProgramRequiresPlan(t *testing.T) {
+	t.Parallel()
+	repo, service, execution := setupProgramRun(t, "my-program")
+
+	// No plan.json on disk: the design put must fail natively (issue #20 —
+	// the plan replaces the verification contract for program runs).
+	design := testDesign(t, execution, 1, "Program objective")
+	_, _, err := service.PutDesign(context.Background(), execution, encode(t, design))
+	if err == nil || !strings.Contains(err.Error(), "plan") {
+		t.Fatalf("put design without plan: err=%v, want plan validation error", err)
+	}
+
+	// With a valid plan the put succeeds and synthesizes the package hash.
+	saveProgramPlan(t, repo.Root, "my-program", execution.ProjectID)
+	run, changed, err := service.PutDesign(context.Background(), execution, encode(t, design))
+	if err != nil || !changed {
+		t.Fatalf("put design with plan: changed=%v err=%v", changed, err)
+	}
+	if run.Design.PackageHash == "" {
+		t.Fatal("program design package hash is empty; put must synthesize it")
+	}
+	if run.Design.Verification != nil {
+		t.Fatal("program design must not carry a verification contract")
+	}
+}
+
+func TestApproveDesignProgramRevalidatesPlan(t *testing.T) {
+	t.Parallel()
+	repo, service, execution := setupProgramRun(t, "my-program")
+	saveProgramPlan(t, repo.Root, "my-program", execution.ProjectID)
+
+	design := testDesign(t, execution, 1, "Program objective")
+	run, _, err := service.PutDesign(context.Background(), execution, encode(t, design))
+	if err != nil {
+		t.Fatalf("put design: %v", err)
+	}
+
+	// The plan disappears between put and approve: approval must fail rather
+	// than certify a package whose verified artifact is gone.
+	if err := os.Remove(program.PlanPath(repo.Root, "my-program")); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = service.ApproveDesign(context.Background(), execution, run.Design.Revision, run.Design.PackageHash, "developer", "approved")
+	if err == nil || !strings.Contains(err.Error(), "plan") {
+		t.Fatalf("approve without plan: err=%v, want plan validation error", err)
 	}
 }

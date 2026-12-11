@@ -1,7 +1,7 @@
 ---
 name: hermoso
-description: "Use when coordinating a Hermoso feature from spine-grounded design through atomic contract approval, construction, verification/remediation, and Gherkin publication, or orienting a fresh session from program roadmap state."
-version: 1.1.0
+description: "Use when running or maintaining a Hermoso feature or repo."
+version: 1.2.0
 author: Hermoso
 license: MIT
 platforms: [linux, macos, windows]
@@ -29,6 +29,8 @@ operation starts from an explicit repository and run, refreshed with
 - Starting, inspecting, or resuming a Hermoso feature.
 - Orienting a fresh session: reading program roadmap state and the next ready
   increment in one call.
+- Landing small maintenance changes directly in the repo (see Direct
+  Maintenance Path).
 - Routing an approved design into construction.
 - Presenting blockers, approval requests, construction progress, or
   verification reports.
@@ -100,8 +102,11 @@ increment across all programs, including its ready-to-run `start_command`;
 to load; status still exits 0 — report the error, never guess past it.
 
 The `program` commands take a repository path and optionally a program slug —
-not the full project/feature/run context tuple. Statuses are `ready`,
-`in_progress`, `blocked`, `done`, and `deferred`.
+not the full project/feature/run context tuple. Statuses are `todo`,
+`ready`, `in_progress`, `blocked`, `done`, and `deferred`. `todo` is the
+queued state for increments whose dependencies are not done yet; `program
+sync` promotes `todo` → `ready` automatically once dependencies clear, and
+`program next` never returns a `todo` increment.
 
 Subcommand `--help` does not work — identity is required for every invocation,
 so a bare `--help` errors with incompatible state. When syntax is unclear,
@@ -164,7 +169,12 @@ A fresh session orients from persisted state alone, in one call:
    to start that increment.
 3. If `programs_error` is present, report it verbatim and stop — do not
    interpret a degraded roadmap as an empty one.
-4. Keep the roadmap current as work lands: `hermoso program set-status` for
+4. To create a composite program run, pass `--kind program` to `hermoso start`.
+   Program runs author `plan/plan.json` plus their design package (`design put`
+   validates the plan natively — no verification contract), then `approve design`
+   transitions directly to `tracking/in_progress` without entering construction,
+   verification, or release.
+5. Keep the roadmap current as work lands: `hermoso program set-status` for
    manual status changes, `hermoso program sync` to reconcile plan increments
    against run state, `hermoso program complete` when a program's increments
    are all done.
@@ -172,6 +182,34 @@ A fresh session orients from persisted state alone, in one call:
 Never infer roadmap state from branches, Kanban, or conversation when the plan
 file and `status` disagree — the plan is the committed source of truth and
 `sync` reports the drift.
+
+## Direct Maintenance Path
+
+Small residual work on already-shipped features — additive wire-format fields,
+docs, test guards, single-file fixes — does not need a lifecycle run. Take it
+straight to the default branch:
+
+1. Implement with tests. Verify with `go vet`, `gofmt -l` scoped to touched
+   files only (pre-existing unformatted files are not yours to fix in passing —
+   mention them instead), and the full `go test ./... -count=1`.
+2. Commit as one logical commit and push to the default branch.
+3. Deploy: merge-to-main IS deploy for this repo — there is no CI or staging.
+   Rebuild and install the binary (`go build -o <scratch>/hermoso ./cmd/hermoso`,
+   then move it to `~/.local/bin/hermoso`) and smoke-test the changed CLI
+   surface with a real invocation before reporting done.
+4. Close the linked GitHub issue only after the push lands, with a comment
+   mapping each ask in the issue to what shipped and in which commit. Never
+   close while any asked-for scope is unshipped — split the remainder into a
+   follow-up issue instead.
+
+When documenting new CLI surface in a skill, extend the label guard
+(`TestCommandLabelsMatchCurrentCLI` in `skills/skills_test.go`) in the same
+commit so the docs cannot silently drift.
+
+Additive wire-format rule: extending a shipped `--json` command means adding
+keys — normalize empty collections to `[]` and absent values to `null` — and
+never fail a read-only command because a sub-resource degraded; surface the
+degradation in a visible error key and keep exit 0.
 
 ## Explicit Approval Gate
 
@@ -185,10 +223,6 @@ hermoso approve design <project-id> <feature-id> <run-id> <repository> <package-
 
 The implementation rejects approval until both package parts cross-validate,
 and rejects any revision/hash or context mismatch. The `<package-hash>` is the
-design package's `package_hash` field — the hash of the whole package (design
-+ verification contract) as exposed in the run's design state — NOT the
-`feature_hash` of the design document alone; both live side by side in the run
-state and approve checks the package one. The `<package-hash>` is the
 design package's `package_hash` field — the hash of the whole package (design
 + verification contract) as exposed in the run's design state — NOT the
 `feature_hash` of the design document alone; both live side by side in the run
@@ -234,6 +268,19 @@ validate it, then persist it with `hermoso result put` using the full context.
    with its gateway reporting "running" while the bound endpoint is down or
    serving a different model ID. After any fleet change, run the layered
    check in `references/fleet-verification.md` before the first dispatch.
+8. Assuming declaration order drives `program next` — selection ranks by lowest
+   `depends_on` topological depth first and only tie-breaks by declaration order;
+   chain sequential increments in `depends_on` so independent queued items do
+   not jump ahead.
+9. Leaving prior released runs out of a program plan or putting speculative
+   ideas inside `plan.json` — reconciliation flags unindexed runs as
+   `untracked-run` drift, and the completion gate rejects `program complete`
+   whenever any listed increment lacks a released run. `deferred` is the
+   explicit human waiver: a deferred increment (and anything depending only
+   on deferred/done increments) does not block completion, so use it for
+   increments consciously kept out of this program — not as a parking lot
+   for speculative work, which belongs in domain/backlog docs. Include
+   completed predecessors as `done` (with run ID and release commit).
 
 ## Verification Checklist
 

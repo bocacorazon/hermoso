@@ -363,4 +363,8 @@ features — no separate copy of the `.feature` files is needed.
 
 Feature artifacts (design, implementation notes, task notes) live in
 `docs/features/[feature-id]/` in the target repo, created by `hermoso start`.
-These are committed alongside code and visible to all developers.
+At release, `hermoso release` commits them to the default branch as a separate
+`docs(features): artifacts for <feature-id>` commit right after the code merge,
+so the full artifact trail is visible to clones and all developers. If the docs
+commit fails after the code merge, the run lands in `release/blocked` — the code
+is already merged; fix the cause and re-run the release.
