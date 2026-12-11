@@ -1,7 +1,7 @@
 ---
 name: hermoso
-description: "Use when coordinating a Hermoso feature from spine-grounded design through atomic contract approval, construction, verification/remediation, and Gherkin publication."
-version: 1.0.0
+description: "Use when coordinating a Hermoso feature from spine-grounded design through atomic contract approval, construction, verification/remediation, and Gherkin publication, or orienting a fresh session from program roadmap state."
+version: 1.1.0
 author: Hermoso
 license: MIT
 platforms: [linux, macos, windows]
@@ -27,6 +27,8 @@ operation starts from an explicit repository and run, refreshed with
 ## When to Use
 
 - Starting, inspecting, or resuming a Hermoso feature.
+- Orienting a fresh session: reading program roadmap state and the next ready
+  increment in one call.
 - Routing an approved design into construction.
 - Presenting blockers, approval requests, construction progress, or
   verification reports.
@@ -57,6 +59,12 @@ These commands exist now:
 hermoso init /absolute/target/repository --json
 hermoso start <feature-id> /absolute/target/repository --json
 hermoso status /absolute/target/repository --json
+hermoso program list [/absolute/target/repository] --json
+hermoso program show <slug> [/absolute/target/repository] --json
+hermoso program next [<slug>] [/absolute/target/repository] --json
+hermoso program set-status <slug> <increment-id> <status> [/absolute/target/repository] --json
+hermoso program sync [<slug>] [/absolute/target/repository] --json
+hermoso program complete <slug> [/absolute/target/repository] --json
 hermoso context <project-id> <feature-id> <run-id> /absolute/target/repository --json
 hermoso schema feature-design --json
 hermoso schema feature-verification-contract --json
@@ -84,6 +92,17 @@ hermoso resume <project-id> <feature-id> <run-id> /absolute/target/repository --
 
 `--json` is the skill-facing interface. Check `ok`; never scrape text output.
 
+`hermoso status <repo> --json` carries additive orientation fields: `programs`
+(one summary per program plan — `feature_id`, `increment_count`,
+`drift_count`) and `program_next` (the topologically first startable ready
+increment across all programs, including its ready-to-run `start_command`;
+`null` when nothing is startable). A `programs_error` key means a plan failed
+to load; status still exits 0 — report the error, never guess past it.
+
+The `program` commands take a repository path and optionally a program slug —
+not the full project/feature/run context tuple. Statuses are `ready`,
+`in_progress`, `blocked`, `done`, and `deferred`.
+
 Subcommand `--help` does not work — identity is required for every invocation,
 so a bare `--help` errors with incompatible state. When syntax is unclear,
 re-read the list above or the usage strings in the hermoso repo's
@@ -94,7 +113,10 @@ flag). The full worked dispatch sequence is in
 
 ## Controller Flow
 
-1. Run `hermoso status <repo> --json`.
+1. Run `hermoso status <repo> --json`. For a fresh session this single call is
+   the orientation step: `runs` shows persisted lifecycle state, `programs`
+   and `program_next` show the multi-feature roadmap and the next startable
+   increment (see Cross-Session Orientation below).
 2. If uninitialized, explain the clone-local state boundary, then run the
    available `hermoso init <repo> --json`.
 3. If no matching run exists, run the available
@@ -129,6 +151,27 @@ flag). The full worked dispatch sequence is in
 12. Refresh `hermoso status --json` after every persisted transition and before
    declaring completion. Pass explicit context to every command — the binary
    rejects mismatches against persisted state.
+
+## Cross-Session Orientation
+
+A fresh session orients from persisted state alone, in one call:
+
+1. `hermoso status <repo> --json` — read `runs` for lifecycle state and
+   `program_next` for the next startable roadmap increment.
+2. If `program_next` is non-null, run `hermoso program show <program_slug>
+   <repo> --json` for the full plan (increments, dependencies, decisions,
+   drift) before proposing work. Its `start_command` is the exact invocation
+   to start that increment.
+3. If `programs_error` is present, report it verbatim and stop — do not
+   interpret a degraded roadmap as an empty one.
+4. Keep the roadmap current as work lands: `hermoso program set-status` for
+   manual status changes, `hermoso program sync` to reconcile plan increments
+   against run state, `hermoso program complete` when a program's increments
+   are all done.
+
+Never infer roadmap state from branches, Kanban, or conversation when the plan
+file and `status` disagree — the plan is the committed source of truth and
+`sync` reports the drift.
 
 ## Explicit Approval Gate
 

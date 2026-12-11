@@ -17,6 +17,7 @@ import (
 	"github.com/bocacorazon/hermoso/internal/contracts"
 	"github.com/bocacorazon/hermoso/internal/domain"
 	"github.com/bocacorazon/hermoso/internal/model"
+	"github.com/bocacorazon/hermoso/internal/program"
 	"github.com/bocacorazon/hermoso/internal/repository"
 	"github.com/bocacorazon/hermoso/internal/state"
 	"github.com/bocacorazon/hermoso/internal/workflow"
@@ -437,15 +438,48 @@ func (a application) runStatus(ctx context.Context, args []string) int {
 		return a.out.usageError("status requires exactly one repository path")
 	}
 	path := args[0]
-	_, status, err := state.Load(ctx, path)
+	store, status, err := state.Load(ctx, path)
 	if err != nil {
 		return a.stateFailure(err)
 	}
 
-	return a.out.success("status", map[string]any{
-		"project": status.Project,
-		"runs":    status.Runs,
-	}, fmt.Sprintf("project %s: %d run(s)\n", status.Project.ProjectID, len(status.Runs)))
+	// Program orientation (issue #19): best-effort program roadmap surfaced in
+	// every status call so a fresh session orients in one step. A malformed or
+	// missing plan degrades the program fields (programs_error) but never fails
+	// status itself; repos without programs see the additive keys as empty/null.
+	repoRoot := store.Repository().Root
+	programs := []program.ProgramSummary{}
+	var programNext *program.NextResult
+	programsError := ""
+	if plans, loadErr := program.LoadAllPlans(repoRoot, status.Project.ProjectID, status.Runs); loadErr != nil {
+		programsError = loadErr.Error()
+	} else {
+		for _, p := range plans {
+			programs = append(programs, program.ProgramSummary{
+				FeatureID:      p.FeatureID,
+				IncrementCount: len(p.Increments),
+				DriftCount:     len(program.Reconcile(p, status.Runs, plans)),
+			})
+		}
+		if next, nextErr := program.NextAcrossPrograms(plans, repoRoot); nextErr == nil {
+			programNext = next
+		}
+	}
+
+	data := map[string]any{
+		"project":      status.Project,
+		"runs":         status.Runs,
+		"programs":     programs,
+		"program_next": programNext,
+	}
+	if programsError != "" {
+		data["programs_error"] = programsError
+	}
+	summary := fmt.Sprintf("project %s: %d run(s)", status.Project.ProjectID, len(status.Runs))
+	if programsError == "" && len(programs) > 0 {
+		summary += fmt.Sprintf(", %d program(s)", len(programs))
+	}
+	return a.out.success("status", data, summary+"\n")
 }
 
 func (a application) runContext(ctx context.Context, args []string) int {

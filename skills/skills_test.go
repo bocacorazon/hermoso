@@ -143,6 +143,8 @@ func TestCommandLabelsMatchCurrentCLI(t *testing.T) {
 		"hermoso task bind", "hermoso work start", "hermoso work complete",
 		"hermoso work block", "hermoso construction integrate",
 		"hermoso result put", "hermoso verification run", "hermoso resume",
+		"hermoso program list", "hermoso program show", "hermoso program next",
+		"hermoso program set-status", "hermoso program sync", "hermoso program complete",
 	} {
 		if !strings.Contains(all, current) {
 			t.Errorf("missing current command %q", current)

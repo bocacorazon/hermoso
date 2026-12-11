@@ -403,3 +403,105 @@ func TestProgramWireCompatibilityEnvelope(t *testing.T) {
 		}
 	}
 }
+
+// TestStatusSurfacesPrograms covers the issue #19 status integration:
+// `hermoso status --json` carries program summaries and the next ready
+// increment so a fresh session orients in one call.
+func TestStatusSurfacesPrograms(t *testing.T) {
+	t.Parallel()
+
+	t.Run("repo with a program surfaces programs and program_next", func(t *testing.T) {
+		t.Parallel()
+		repo, _ := initTestRepoWithProgram(t, "my-prog", program.Plan{
+			Increments: []program.Increment{
+				{ID: "inc-00", FeatureID: "feat-00", Title: "Zero", Status: program.StatusDone},
+				{ID: "inc-01", FeatureID: "feat-01", Title: "One", Status: program.StatusReady, DependsOn: []string{"inc-00"}},
+				{ID: "inc-02", FeatureID: "feat-02", Title: "Two", Status: program.StatusReady},
+			},
+		})
+		var out, errBuf bytes.Buffer
+		code := Run(context.Background(), []string{"status", repo.Root, "--json"}, testDependencies(&out, &errBuf))
+		if code != ExitOK {
+			t.Fatalf("exit = %d, stdout=%s stderr=%s", code, out.String(), errBuf.String())
+		}
+		var resp response
+		if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if _, exists := resp.Data["programs_error"]; exists {
+			t.Errorf("unexpected programs_error: %v", resp.Data["programs_error"])
+		}
+		programs, ok := resp.Data["programs"].([]any)
+		if !ok || len(programs) != 1 {
+			t.Fatalf("programs = %#v, want one summary", resp.Data["programs"])
+		}
+		summary := programs[0].(map[string]any)
+		if summary["feature_id"] != "my-prog" || summary["increment_count"] != float64(3) {
+			t.Errorf("summary = %#v, want my-prog with 3 increments", summary)
+		}
+		next, ok := resp.Data["program_next"].(map[string]any)
+		if !ok {
+			t.Fatalf("program_next = %#v, want object", resp.Data["program_next"])
+		}
+		if next["increment_id"] != "inc-02" || next["feature_id"] != "feat-02" || next["program_slug"] != "my-prog" {
+			t.Errorf("program_next = %#v, want inc-02/feat-02/my-prog", next)
+		}
+		if sc, _ := next["start_command"].(string); !strings.Contains(sc, "hermoso start feat-02") {
+			t.Errorf("start_command = %q, want it to contain 'hermoso start feat-02'", sc)
+		}
+	})
+
+	t.Run("repo without programs keeps additive keys empty", func(t *testing.T) {
+		t.Parallel()
+		repo := testutil.NewRepository(t)
+		var out, errBuf bytes.Buffer
+		if code := Run(context.Background(), []string{"init", repo.Root, "--json"}, testDependencies(&out, &errBuf)); code != ExitOK {
+			t.Fatalf("init exit = %d", code)
+		}
+		var statusOut, statusErr bytes.Buffer
+		code := Run(context.Background(), []string{"status", repo.Root, "--json"}, testDependencies(&statusOut, &statusErr))
+		if code != ExitOK {
+			t.Fatalf("exit = %d, stdout=%s stderr=%s", code, statusOut.String(), statusErr.String())
+		}
+		var resp response
+		if err := json.Unmarshal(statusOut.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		programs, ok := resp.Data["programs"].([]any)
+		if !ok || len(programs) != 0 {
+			t.Errorf("programs = %#v, want []", resp.Data["programs"])
+		}
+		next, exists := resp.Data["program_next"]
+		if !exists || next != nil {
+			t.Errorf("program_next = %#v (exists=%v), want null", next, exists)
+		}
+		if _, exists := resp.Data["programs_error"]; exists {
+			t.Errorf("unexpected programs_error: %v", resp.Data["programs_error"])
+		}
+	})
+
+	t.Run("malformed plan degrades to programs_error without failing status", func(t *testing.T) {
+		t.Parallel()
+		repo, _ := initTestRepoWithProgram(t, "my-prog", program.Plan{
+			Increments: []program.Increment{
+				{ID: "inc-01", FeatureID: "feat-01", Title: "One", Status: program.StatusReady},
+			},
+		})
+		if err := os.WriteFile(program.PlanPath(repo.Root, "my-prog"), []byte(`{"schema_version":`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var out, errBuf bytes.Buffer
+		code := Run(context.Background(), []string{"status", repo.Root, "--json"}, testDependencies(&out, &errBuf))
+		if code != ExitOK {
+			t.Fatalf("exit = %d, want 0 (status must not fail on a malformed plan); stdout=%s", code, out.String())
+		}
+		var resp response
+		if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		msg, exists := resp.Data["programs_error"].(string)
+		if !exists || msg == "" {
+			t.Errorf("data = %#v, want non-empty programs_error", resp.Data)
+		}
+	})
+}
