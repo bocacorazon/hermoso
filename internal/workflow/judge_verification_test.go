@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bocacorazon/hermoso/internal/domain"
 	"github.com/bocacorazon/hermoso/internal/digest"
+	"github.com/bocacorazon/hermoso/internal/domain"
 )
 
 // helper: persist a pending attempt so JudgeVerification has something to judge
@@ -44,14 +44,14 @@ func persistPendingAttempt(t *testing.T, service Service, execution domain.Conte
 		Producer:           domain.Producer{Skill: "hermoso-verification", Runtime: "deterministic"},
 		Attempt:            1,
 		CandidateCommit:    candidateCommit,
-		DesignPackageHash:   run.Design.PackageHash,
+		DesignPackageHash:  run.Design.PackageHash,
 		CandidateModel:     run.Design.Feature.BaseModel,
-		Outcomes:            outcomes,
-		Requirements:        aggregateCoverage(outcomes, func(o domain.JudgmentOutcome) []string { return o.RequirementIDs }, nil, "requirement"),
-		AcceptanceCriteria:  aggregateCoverage(outcomes, func(o domain.JudgmentOutcome) []string { return o.AcceptanceCriterionIDs }, nil, "acceptance_criterion"),
-		Verdict:             domain.VerificationPending,
-		StartedAt:           now,
-		CompletedAt:         now,
+		Outcomes:           outcomes,
+		Requirements:       aggregateCoverage(outcomes, func(o domain.JudgmentOutcome) []string { return o.RequirementIDs }, nil, "requirement"),
+		AcceptanceCriteria: aggregateCoverage(outcomes, func(o domain.JudgmentOutcome) []string { return o.AcceptanceCriterionIDs }, nil, "acceptance_criterion"),
+		Verdict:            domain.VerificationPending,
+		StartedAt:          now,
+		CompletedAt:        now,
 	}
 	reportHash, _ := Hash(report)
 	attempt := domain.VerificationAttempt{
@@ -86,7 +86,7 @@ func TestJudgeVerificationPassesPendingOutcome(t *testing.T) {
 		Summary:    "all rubric criteria satisfied",
 		Qualitative: &domain.QualitativeJudgment{
 			Judge:     "rubric",
-			Reasoning:  "output demonstrates correct behavior across all criteria",
+			Reasoning: "output demonstrates correct behavior across all criteria",
 			Criteria:  []string{"correctness", "completeness"},
 		},
 	}}
@@ -130,7 +130,7 @@ func TestJudgeVerificationFailsPendingOutcome(t *testing.T) {
 		Summary:    "rubric criteria not met — output missing required behavior",
 		Qualitative: &domain.QualitativeJudgment{
 			Judge:     "rubric",
-			Reasoning:  "output does not demonstrate correct behavior",
+			Reasoning: "output does not demonstrate correct behavior",
 			Criteria:  []string{"correctness"},
 		},
 	}}

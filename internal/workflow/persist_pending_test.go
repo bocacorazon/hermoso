@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/bocacorazon/hermoso/internal/domain"
 	"github.com/bocacorazon/hermoso/internal/digest"
+	"github.com/bocacorazon/hermoso/internal/domain"
 )
 
 func TestPersistVerificationAttemptPendingSetsAwaitingJudgment(t *testing.T) {
@@ -38,11 +38,11 @@ func TestPersistVerificationAttemptPendingSetsAwaitingJudgment(t *testing.T) {
 	}}
 	now := testTime.Add(time.Minute)
 	report := domain.VerificationReport{
-		SchemaVersion:    domain.SchemaVersion,
-		Context:          execution,
-		Producer:         domain.Producer{Skill: "hermoso-verification", Runtime: "deterministic"},
-		Attempt:          1,
-		CandidateCommit:  candidateCommit,
+		SchemaVersion:     domain.SchemaVersion,
+		Context:           execution,
+		Producer:          domain.Producer{Skill: "hermoso-verification", Runtime: "deterministic"},
+		Attempt:           1,
+		CandidateCommit:   candidateCommit,
 		DesignPackageHash: run.Design.PackageHash,
 		CandidateModel:    run.Design.Feature.BaseModel,
 		Outcomes:          outcomes,

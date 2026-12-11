@@ -55,7 +55,7 @@ func TestAmendResetsAttemptsAndPasses(t *testing.T) {
 				AcceptanceCriterionIDs: []string{"ac-feature"},
 				SurfaceIDs:             []string{"surface-feature"},
 				Expected:               "test passes",
-				Actual:                  "test fails",
+				Actual:                 "test fails",
 			}},
 			Graph: remediationGraph,
 		}
@@ -203,7 +203,7 @@ func TestAmendResetsAttemptsAndPasses(t *testing.T) {
 			run.Status, report3.Verdict)
 	}
 	// The amended contract uses "true" command which should pass, but the
-	// verification workspace setup might block (e.g., stale worktree). 
+	// verification workspace setup might block (e.g., stale worktree).
 	// The key assertion is that the amend reset attempts and the run
 	// went through verification again (not stuck at the old blocked state).
 	if len(run.VerificationAttempts) != 1 {

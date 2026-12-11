@@ -161,7 +161,7 @@ func Compile(graph domain.WorkGraph, config Config) (Plan, error) {
 			WorkspaceKind:        WorkspaceKindWorktree,
 			WorkspacePath:        workspacePath,
 			AssignedProfile:      item.Worker.Profile,
-		Tier:                 item.Worker.Tier,
+			Tier:                 item.Worker.Tier,
 			ForcedSkills:         cloneSkills(item.Worker.Skills),
 			RuntimeBudgetSeconds: budget,
 			GoalMode:             goalMode,

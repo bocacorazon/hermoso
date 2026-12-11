@@ -1177,4 +1177,3 @@ func (s Service) Release(
 	})
 	return run, result, err
 }
-

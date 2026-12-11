@@ -1116,7 +1116,7 @@ func putRemediationSpec(
 			RequirementIDs:         []string{"req-feature"},
 			AcceptanceCriterionIDs: []string{"ac-feature"},
 			Expected:               "Works",
-			Actual:                  "visible behavior is not fixed",
+			Actual:                 "visible behavior is not fixed",
 		}},
 		Graph: domain.WorkGraph{
 			SchemaVersion: domain.SchemaVersion,
@@ -1565,4 +1565,3 @@ func TestApproveDesignTransitionsProgramRunToTrackingInProgress(t *testing.T) {
 		t.Errorf("approved atomic phase/status = %s/%s, want construction/pending", approvedAtomic.Phase, approvedAtomic.Status)
 	}
 }
-

@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/bocacorazon/hermoso/internal/domain"
 	"github.com/bocacorazon/hermoso/internal/digest"
+	"github.com/bocacorazon/hermoso/internal/domain"
 )
 
 // putRubricVerificationPackage creates a verification contract with a rubric

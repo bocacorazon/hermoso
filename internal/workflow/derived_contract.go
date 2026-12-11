@@ -57,12 +57,12 @@ func (s Service) DeriveVerification(
 			continue
 		}
 		judgment := domain.VerificationJudgment{
-			ID:                      fmt.Sprintf("j-derived-%s", item.ID),
-			Title:                   fmt.Sprintf("Validation commands for %s", item.ID),
-			Modality:                "deterministic",
-			RequirementIDs:          item.RequirementIDs,
-			AcceptanceCriterionIDs:  item.CriterionIDs,
-			SurfaceIDs:              item.SurfaceIDs,
+			ID:                     fmt.Sprintf("j-derived-%s", item.ID),
+			Title:                  fmt.Sprintf("Validation commands for %s", item.ID),
+			Modality:               "deterministic",
+			RequirementIDs:         item.RequirementIDs,
+			AcceptanceCriterionIDs: item.CriterionIDs,
+			SurfaceIDs:             item.SurfaceIDs,
 			Execution: domain.VerificationExecution{
 				Command:        command,
 				TimeoutSeconds: 300,

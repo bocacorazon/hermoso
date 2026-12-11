@@ -56,9 +56,9 @@ type QualitativeJudgment struct {
 }
 
 type SkillJudgment struct {
-	JudgmentID  string              `json:"judgment_id"`
-	Status      JudgmentStatus      `json:"status"`
-	Summary     string              `json:"summary"`
+	JudgmentID  string               `json:"judgment_id"`
+	Status      JudgmentStatus       `json:"status"`
+	Summary     string               `json:"summary"`
 	Qualitative *QualitativeJudgment `json:"qualitative,omitempty"`
 }
 

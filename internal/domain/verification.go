@@ -69,15 +69,15 @@ type VerificationAggregation struct {
 }
 
 type FeatureVerificationContract struct {
-	SchemaVersion      string                  `json:"schema_version"`
-	Context            ContextRef              `json:"context"`
-	Producer           Producer                `json:"producer"`
-	Revision           uint64                  `json:"revision"`
-	FeatureDesign      ContractReference       `json:"feature_design"`
-	BaseModel          ModelReference          `json:"base_model"`
-	Artifacts          []VerificationArtifact  `json:"artifacts"`
-	Judgments          []VerificationJudgment  `json:"judgments"`
-	CoverageExclusions []CoverageExclusion     `json:"coverage_exclusions,omitempty"`
+	SchemaVersion           string                  `json:"schema_version"`
+	Context                 ContextRef              `json:"context"`
+	Producer                Producer                `json:"producer"`
+	Revision                uint64                  `json:"revision"`
+	FeatureDesign           ContractReference       `json:"feature_design"`
+	BaseModel               ModelReference          `json:"base_model"`
+	Artifacts               []VerificationArtifact  `json:"artifacts"`
+	Judgments               []VerificationJudgment  `json:"judgments"`
+	CoverageExclusions      []CoverageExclusion     `json:"coverage_exclusions,omitempty"`
 	MaxVerificationAttempts *uint64                 `json:"max_verification_attempts,omitempty"`
 	Aggregation             VerificationAggregation `json:"aggregation"`
 }

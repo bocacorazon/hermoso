@@ -238,4 +238,3 @@ func TestPhaseTrackingLifecycle(t *testing.T) {
 		t.Errorf("valid tracking run failed Validate(): %v", err)
 	}
 }
-

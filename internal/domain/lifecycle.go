@@ -543,8 +543,8 @@ var legalTransitions = map[lifecycleState]map[lifecycleState]struct{}{
 	{PhaseConstruction, StatusAwaitingVerification}: {
 		{PhaseVerification, StatusPending}: {}, {PhaseVerification, StatusInProgress}: {},
 		{PhaseVerification, StatusAwaitingJudgment}: {},
-		{PhaseConstruction, StatusPending}: {}, {PhaseConstruction, StatusAwaitingRemediation}: {},
-		{PhaseVerification, StatusBlocked}: {},
+		{PhaseConstruction, StatusPending}:          {}, {PhaseConstruction, StatusAwaitingRemediation}: {},
+		{PhaseVerification, StatusBlocked}:   {},
 		{PhaseConstruction, StatusCancelled}: {},
 	},
 	{PhaseVerification, StatusPending}: {
@@ -557,7 +557,7 @@ var legalTransitions = map[lifecycleState]map[lifecycleState]struct{}{
 	{PhaseVerification, StatusAwaitingJudgment}: {
 		{PhaseVerification, StatusInProgress}: {}, {PhaseVerification, StatusBlocked}: {},
 		{PhaseVerification, StatusAwaitingRelease}: {}, {PhaseVerification, StatusCancelled}: {},
-		{PhaseConstruction, StatusPending}: {},
+		{PhaseConstruction, StatusPending}:             {},
 		{PhaseConstruction, StatusAwaitingRemediation}: {},
 	},
 	{PhaseConstruction, StatusAwaitingRemediation}: {

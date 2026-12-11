@@ -49,7 +49,7 @@ func TestAggregateVerdictAllPassStillPass(t *testing.T) {
 func TestAggregateCoveragePropagatesPending(t *testing.T) {
 	outcomes := []domain.JudgmentOutcome{
 		{
-			Status:        domain.JudgmentPending,
+			Status:         domain.JudgmentPending,
 			RequirementIDs: []string{"req-1"},
 		},
 	}
@@ -64,11 +64,11 @@ func TestAggregateCoveragePropagatesPending(t *testing.T) {
 func TestAggregateCoverageBlockedOverridesPending(t *testing.T) {
 	outcomes := []domain.JudgmentOutcome{
 		{
-			Status:        domain.JudgmentPending,
+			Status:         domain.JudgmentPending,
 			RequirementIDs: []string{"req-1"},
 		},
 		{
-			Status:        domain.JudgmentBlocked,
+			Status:         domain.JudgmentBlocked,
 			RequirementIDs: []string{"req-1"},
 		},
 	}

@@ -32,12 +32,12 @@ func testContextRef() ContextRef {
 // validPendingReport is used by validation tests in subsequent tasks.
 func validPendingReport() VerificationReport {
 	return VerificationReport{
-		SchemaVersion:      SchemaVersion,
-		Context:            testContextRef(),
-		Producer:           Producer{Skill: "hermoso-verification", Runtime: "deterministic"},
-		Attempt:            1,
-		CandidateCommit:    "0123456789abcdef0123456789abcdef01234567",
-		DesignPackageHash:  "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+		SchemaVersion:     SchemaVersion,
+		Context:           testContextRef(),
+		Producer:          Producer{Skill: "hermoso-verification", Runtime: "deterministic"},
+		Attempt:           1,
+		CandidateCommit:   "0123456789abcdef0123456789abcdef01234567",
+		DesignPackageHash: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 		CandidateModel: ModelReference{
 			SchemaVersion:     ModelSchemaVersion,
 			SnapshotID:        "model-" + strings.Repeat("a", 32),
@@ -97,9 +97,9 @@ func TestSkillJudgmentJSONRoundTrip(t *testing.T) {
 		Status:     JudgmentPass,
 		Summary:    "all criteria satisfied",
 		Qualitative: &QualitativeJudgment{
-			Judge:      "hermoso-verification",
-			Reasoning:  "output matches criteria",
-			Criteria:   []string{"correctness"},
+			Judge:     "hermoso-verification",
+			Reasoning: "output matches criteria",
+			Criteria:  []string{"correctness"},
 		},
 	}
 	data, err := json.Marshal(original)

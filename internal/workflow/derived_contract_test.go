@@ -39,7 +39,7 @@ func designRef() domain.ContractReference {
 func gherkinArtifact() domain.VerificationArtifact {
 	return domain.VerificationArtifact{
 		ID: "artifact-1", Kind: "gherkin",
-		Path: "features/test.feature",
+		Path:            "features/test.feature",
 		ContentHash:     "sha256:0000000000000000000000000000000000000000000000000000000000000000",
 		PublicationPath: "features/test.feature",
 	}

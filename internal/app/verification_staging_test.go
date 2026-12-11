@@ -155,7 +155,7 @@ func TestContextConstitutionProjectOverride(t *testing.T) {
 	// reads it best-effort and works on uninitialized repositories too).
 	repo.Write(".hermoso/project.json",
 		`{"schema_version":"2","project_id":"project-override","target":{"repository":"`+repo.Root+`"},`+"\n"+
-		` "kanban_tenant":"hermoso-project-override","created_at":"2026-01-01T00:00:00Z","constitution_path":"GOVERNANCE.md"}`+"\n")
+			` "kanban_tenant":"hermoso-project-override","created_at":"2026-01-01T00:00:00Z","constitution_path":"GOVERNANCE.md"}`+"\n")
 
 	out.Reset()
 	errs.Reset()
